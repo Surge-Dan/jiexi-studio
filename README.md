@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎬接戏·JiexiStudio
+# 🎬接戏 · JiexiStudio
 ### 面向中文AI短剧和动态漫创作者的制作Skill
 
 [![Platform:Codex](https://img.shields.io/badge/Platform-Codex-111827.svg)](#怎么开始)
