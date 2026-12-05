@@ -28,7 +28,7 @@ class MediaIntegrationTest(unittest.TestCase):
             root = Path(directory)
             folder = root / "演练"
             self.cli("starter.py", folder, "--ffmpeg", FFMPEG)
-            self.assertIn("加班", (folder / "preview.srt").read_text(encoding="utf-8"))
+            self.assertIn("今天轮到你许愿", (folder / "preview.srt").read_text(encoding="utf-8"))
             initial = folder / "project.json"
             db = folder / "project.sqlite"
             self.cli("project.py", "save", db, initial, "--expected", 0)

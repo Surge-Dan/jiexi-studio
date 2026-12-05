@@ -1,0 +1,23 @@
+{
+  "title": "只买一根蜡烛",
+  "format": "竖屏生活短剧",
+  "items": [
+    {"id": "E01", "kind": "episode", "text": "打烊前，孩子来买一根蜡烛，替店主庆祝开业一周年。"},
+    {"id": "F01", "kind": "fact", "text": "结尾才揭晓今天是蛋糕店开业一周年。", "approved": true},
+    {"id": "A01", "kind": "asset", "text": "关店前的蛋糕店柜台", "status": "待提供"},
+    {"id": "S01", "kind": "shot", "text": "店主收拾柜台，橱柜还留着一块蛋糕。", "depends": [{"id": "A01"}]},
+    {"id": "S02", "kind": "shot", "text": "孩子放下几枚硬币，只买一根蜡烛。店主问他给谁过生日。"},
+    {"id": "S03", "kind": "shot", "text": "孩子将蜡烛推给店主。店主抬眼，孩子开口。", "depends": [{"id": "F01", "fields": ["text"]}]},
+    {"id": "D01", "kind": "dialogue", "text": "你开店满一年了。今天轮到你许愿。", "depends": [{"id": "S03"}]},
+    {"id": "T01", "kind": "subtitle", "start_ms": 900, "end_ms": 4500, "text": "打烊前，橱柜里还剩一块蛋糕。"},
+    {"id": "T02", "kind": "subtitle", "start_ms": 7500, "end_ms": 12500, "text": "阿姨，我只买一根蜡烛。"},
+    {"id": "T04", "kind": "subtitle", "start_ms": 13700, "end_ms": 16800, "text": "给谁过生日呀？"},
+    {"id": "T03", "kind": "subtitle", "start_ms": 19200, "end_ms": 23500, "text": "你开店满一年了。今天轮到你许愿。", "depends": [{"id": "D01", "fields": ["text"]}]}
+  ],
+  "timeline": [
+    {"shot": "S01", "track": "video", "start_ms": 0, "end_ms": 5000},
+    {"shot": "S02", "track": "video", "start_ms": 5000, "end_ms": 18000},
+    {"shot": "S03", "track": "video", "start_ms": 18000, "end_ms": 25000},
+    {"shot": "S03", "track": "audio-dialogue", "start_ms": 19200, "end_ms": 23500}
+  ]
+}

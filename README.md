@@ -24,9 +24,14 @@
 
 ## 怎么开始
 
-**先安装。** 从GitHub下载ZIP，解压后找到包含`SKILL.md`的文件夹，将它命名为`jiexi-studio`，按你使用的Agent的说明安装整个文件夹。支持Agent Skills的工具可以按自己的方式加载；如果工具没有专门的Skill入口，但能读取项目文件，可以打开仓库，让它先读`SKILL.md`再做你的任务。
+**把项目地址发给你的Agent。** 可以直接复制这段话，让它按自己的方式安装。
 
-**再说你想做什么。** 在对话里选择接戏，或用工具支持的方式调用它。比如在Codex里可以输入`$jiexi-studio`。第一次建议跟着[新手工作卡](references/quick-start.md)做一遍《夜班代收处》。有FFmpeg可以做出一段25秒的示例粗剪，字幕会单独保存；也可以直接看分镜和剪辑表。
+```text
+帮我安装接戏这个Skill：https://github.com/Surge-Dan/jiexi-studio
+装好后告诉我怎么在对话里调用它。
+```
+
+如果Agent没有安装Skill的入口，但能读取项目文件，就请它打开仓库，先读`SKILL.md`，再告诉它你想做哪一步。想先看一个完整例子，可以从[《只买一根蜡烛》](references/quick-start.md)开始。这是一段25秒的小故事，可以直接看镜头表，也可以用FFmpeg做一次粗剪。
 
 只有一个故事点子，可以这样说。
 
@@ -118,10 +123,10 @@
 
 ```json
 {
-  "title":"夜班代收处",
+  "title":"只买一根蜡烛",
   "items":[
-    {"id":"F01","kind":"fact","text":"第二集首次公开寄件人姓名","approved":true},
-    {"id":"S01","kind":"shot","text":"包裹特写，寄件人一栏在画面外","depends":[{"id":"F01","fields":["text"]}]}
+    {"id":"F01","kind":"fact","text":"结尾才揭晓今天是蛋糕店开业一周年","approved":true},
+    {"id":"S01","kind":"shot","text":"蜡烛特写，暂时不拍柜台后面的店主","depends":[{"id":"F01","fields":["text"]}]}
   ],
   "timeline":[
     {"shot":"S01","track":"video","start_ms":0,"end_ms":2000}
@@ -162,7 +167,7 @@ python scripts/project.py impact before.json proposed.json
 ```text
 SKILL.md     # 接戏的入口，先从这里读
 references/ # 写戏、分镜、试剪和项目交接的使用说明
-examples/   # 《夜班代收处》示例
+examples/   # 《只买一根蜡烛》示例
 scripts/    # 保存项目、对照改稿、导出字幕和试剪
 tests/      # 测试项目保存、素材检查和本地出片
 ```

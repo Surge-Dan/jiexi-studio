@@ -25,7 +25,7 @@
 | `python scripts/project.py subtitles confirmed.json cut.srt` | 将带 `start_ms`、`end_ms` 和 `text` 的 subtitle 条目导出 SRT，拒绝超出时轴或重叠的条目。外挂字幕可在播放器或编辑器中载入。 |
 | `python scripts/project.py freeze confirmed.json timeline.zip` | 复制该 JSON 引用的时间线媒体并记录 SHA-256，输出可搬运的压缩包。解压后以包内 `project.json` 为入口。 |
 
-可复制 [原创示例项目](../examples/night-shift.json) 到工作区。命令中的 scripts 路径按实际安装位置使用。
+可复制[《只买一根蜡烛》示例项目](../examples/one-candle.json)到工作区。命令中的 scripts 路径按实际安装位置使用。
 
 预览会标出画面空缺和音频占位。需要视频原声时，在音频轨引用同一源片的对应范围。输出为新 MP4，非 Windows 系统的输出卷需支持硬链接。缺 FFmpeg 或编解码器时使用交接表。交接中的 `present_unchecked` 表示文件存在，`verified_bytes` 表示与冻结指纹匹配，只有解码检查通过才额外出现 `decodable: true`。
 

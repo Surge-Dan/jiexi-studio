@@ -11,10 +11,15 @@ from project import encode, load, subtitles
 
 
 CARDS = (
-    ("0x172c36", "drawbox=x=26:y=62:w=128:h=173:c=0x647c82:t=4"),
-    ("0x493d31", "drawbox=x=32:y=86:w=116:h=139:c=0xdcc39b:t=fill,"
-     "drawbox=x=50:y=123:w=80:h=4:c=0x6b4931:t=fill"),
-    ("0x39223c", "drawbox=x=68:y=83:w=46:h=130:c=0xe4ac71:t=4"),
+    ("0x172c36", "drawbox=x=26:y=62:w=128:h=173:c=0x647c82:t=4,"
+     "drawbox=x=59:y=164:w=62:h=32:c=0xe4ac71:t=fill"),
+    ("0x493d31", "drawbox=x=27:y=105:w=126:h=103:c=0x6b4931:t=fill,"
+     "drawbox=x=50:y=166:w=14:h=14:c=0xdcc39b:t=fill,"
+     "drawbox=x=70:y=160:w=14:h=14:c=0xdcc39b:t=fill,"
+     "drawbox=x=120:y=126:w=10:h=57:c=0xf2ddab:t=fill"),
+    ("0x39223c", "drawbox=x=55:y=173:w=70:h=39:c=0xe4ac71:t=fill,"
+     "drawbox=x=85:y=119:w=10:h=56:c=0xf2ddab:t=fill,"
+     "drawbox=x=87:y=105:w=6:h=11:c=0xf39c47:t=fill"),
 )
 
 
@@ -25,8 +30,8 @@ def main():
     args = parser.parse_args()
     ffmpeg = shutil.which(args.ffmpeg)
     if not ffmpeg:
-        parser.exit(2, "FFmpeg not found. Use examples/night-shift.json as the edit plan.\n")
-    data = load(Path(__file__).resolve().parents[1] / "examples/night-shift.json")
+        parser.exit(2, "FFmpeg not found. Use examples/one-candle.json as the edit plan.\n")
+    data = load(Path(__file__).resolve().parents[1] / "examples/one-candle.json")
     base = args.folder.resolve()
     common = [ffmpeg, "-hide_banner", "-loglevel", "error", "-n", "-nostdin"]
     created = False
