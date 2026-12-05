@@ -1,51 +1,17 @@
 """Assemble a local rough-cut MP4 with explicit audio tracks and marked visual gaps."""
 
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 
+from media import IMAGES, check_clip, resolve_clip, seconds
 from project import digest, encode, load, publish_file, validate
 
-IMAGES = {".png", ".jpg", ".jpeg", ".bmp"}
-VIDEOS = {".mp4", ".mov", ".mkv", ".webm"}
-AUDIO = VIDEOS | {".wav", ".m4a", ".mp3", ".flac", ".aac", ".ogg"}
-
-
-def seconds(ms):
-    return f"{ms / 1000:.3f}"
-
-
-def check_clip(row, base, ffmpeg):
-    path = (base / row["path"]).resolve()
-    duration = row["end_ms"] - row["start_ms"]
-    video = row["track"] == "video"
-    image = path.suffix.lower() in IMAGES
-    formats = IMAGES | VIDEOS if video else AUDIO
-    if path.suffix.lower() not in formats or not path.is_file():
-        raise ValueError(f"missing media or unsupported format: {row['shot']} / {path.name}")
-    if image:
-        if not video or row.get("source_ms", 0):
-            raise ValueError(f"still image requires a video track and zero source offset: {row['shot']}")
-        selection = ["-map", "0:v:0", "-frames:v", "1"]
-    else:
-        selection = ["-map", "0:v:0", "-vf", "fps=25"] if video else ["-map", "0:a:0", "-af", "aresample=48000"]
-    command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-xerror",
-               "-protocol_whitelist", "file,pipe", "-ss", seconds(row.get("source_ms", 0)),
-               "-i", str(path), "-t", seconds(duration), *selection,
-               "-progress", "pipe:1", "-f", "null", "-"]
-    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    location = f"{row['shot']} / {row['track']} / {path.name}"
-    if result.returncode:
-        raise ValueError(f"cannot decode media: {location}")
-    progress = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
-    time_us = progress.get("out_time_us", "N/A")
-    if time_us == "N/A" or int(time_us) <= 0 or (
-        not image and duration * 1000 - int(time_us) > (40000 if video else 5000)
-    ):
-        raise ValueError(f"decoded source range too short: {location}")
+WINDOWS_ARGUMENT_BUDGET = 30000
 
 
 def check_source_ranges(data, base, ffmpeg):
@@ -69,17 +35,13 @@ def build_command(data, base, ffmpeg, target, width, height, *, final=False):
     filters, visual, audio, placeholders = [], [], [], []
     input_count = 0
 
-    def media(row, formats):
+    def media(row):
         nonlocal input_count
-        file = (base / row["path"]).resolve()
-        if file.suffix.lower() not in formats or not file.is_file():
-            raise ValueError(f"missing media or unsupported format: {file}")
+        file = resolve_clip(row, base)
         if "sha256" in row and digest(file) != row["sha256"]:
             raise ValueError(f"media changed: {row['shot']} / {row['track']}")
         options = ["-loop", "1"] if file.suffix.lower() in IMAGES else []
         start = row.get("source_ms", 0)
-        if options and start:
-            raise ValueError("still image requires zero source offset")
         span = row["end_ms"] - row["start_ms"]
         args.extend(["-protocol_whitelist", "file,pipe", *options,
                      "-ss", seconds(start), "-t", seconds(span), "-i", str(file)])
@@ -96,9 +58,12 @@ def build_command(data, base, ffmpeg, target, width, height, *, final=False):
                 return
             raise ValueError(f"video segment shorter than one preview frame: {row['shot']}")
         if row and row.get("path"):
-            index = media(row, IMAGES | VIDEOS)
+            index = media(row)
+            # Fit display aspect ratio into the canvas before converting to square pixels.
+            fit = (f"scale=w='max(2,trunc(min({width},{height}*dar)/2)*2)':"
+                   f"h='max(2,trunc(min({height},{width}/dar)/2)*2)'")
             filters.append(f"[{index}:v]setpts=PTS-STARTPTS,fps=25,"
-                           f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                           f"{fit},"
                            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
                            f"tpad=stop_mode=clone:stop_duration=0.04,trim=end_frame={frames},"
                            f"format=yuv420p[{label}]")
@@ -125,7 +90,7 @@ def build_command(data, base, ffmpeg, target, width, height, *, final=False):
     for row in sorted(timeline, key=lambda clip: (clip["track"], clip["start_ms"])):
         if row["track"] == "video" or not row.get("path"):
             continue
-        index = media(row, AUDIO)
+        index = media(row)
         label = f"a{len(audio)}"
         filters.append(f"[{index}:a]aresample=48000,aformat=channel_layouts=stereo,"
                        f"asetpts=PTS-STARTPTS,adelay={row['start_ms']}:all=1[{label}]")
@@ -139,6 +104,30 @@ def build_command(data, base, ffmpeg, target, width, height, *, final=False):
     args.extend(["-t", seconds(total), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
                  str(target)])
     return args, placeholders
+
+
+def argument_length(command):
+    return len(subprocess.list2cmdline(command).encode("utf-16-le")) // 2
+
+
+def run_render(command, directory):
+    if argument_length(command) <= WINDOWS_ARGUMENT_BUDGET:
+        subprocess.run(command, check=True)
+        return
+
+    index = command.index("-filter_complex")
+    with tempfile.TemporaryDirectory(dir=directory) as scratch:
+        graph = Path(scratch) / "filters.txt"
+        graph.write_text(command[index + 1], encoding="utf-8")
+        compact = [*command[:index], "-/filter_complex", str(graph), *command[index + 2:]]
+        if os.name == "nt" and argument_length(compact) > WINDOWS_ARGUMENT_BUDGET:
+            raise ValueError("too many media inputs for one Windows render; use shorter paths or render by scene")
+        result = subprocess.run(compact, capture_output=True, encoding="utf-8", errors="replace")
+        if result.returncode and "Unrecognized option '/filter_complex'" in result.stderr:
+            compact[index] = "-filter_complex_script"
+            result = subprocess.run(compact, capture_output=True, encoding="utf-8", errors="replace")
+        if result.returncode:
+            raise ValueError(result.stderr.strip() or f"FFmpeg exited with status {result.returncode}")
 
 
 def main():
@@ -164,7 +153,7 @@ def main():
             command, placeholders = build_command(data, base, ffmpeg,
                                                   partial, args.width, args.height, final=args.final)
             check_source_ranges(data, base, ffmpeg)
-            subprocess.run(command, check=True)
+            run_render(command, output.parent)
             if not partial.is_file() or partial.stat().st_size == 0:
                 raise ValueError("FFmpeg did not return a preview")
             publish_file(partial, output)

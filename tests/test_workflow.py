@@ -8,6 +8,92 @@ from preview import build_command
 
 
 class WorkflowTest(unittest.TestCase):
+    def test_concurrent_drafts_leave_one_new_head_and_keep_confirmed_version(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "project.sqlite"
+            jiexi.save(database, sample(), 0)
+            jiexi.confirm(database, 1)
+            barrier = Barrier(4)
+
+            def write_draft(index):
+                draft = sample()
+                draft["title"] = f"试稿 {index}"
+                barrier.wait(timeout=10)
+                try:
+                    return jiexi.save(database, draft, 1)
+                except ValueError as exc:
+                    self.assertIn("version changed", str(exc))
+                    return None
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                results = list(pool.map(write_draft, range(4)))
+            self.assertEqual(results.count(2), 1)
+            self.assertEqual(jiexi.read(database)["version"], 2)
+            self.assertEqual(jiexi.read(database, confirmed=True)["version"], 1)
+
+    def test_text_export_never_overwrites_an_existing_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            output = folder / "剪辑字幕.srt"
+            jiexi.write_new_text(output, "第一版\n")
+            with self.assertRaises(FileExistsError):
+                jiexi.write_new_text(output, "重导出")
+            self.assertEqual(output.read_text(encoding="utf-8"), "第一版\n")
+            self.assertEqual(list(folder.iterdir()), [output])
+
+    def test_invalid_project_types_have_actionable_errors(self):
+        for invalid in ([], {}, None):
+            with self.subTest(invalid=invalid):
+                data = sample()
+                data["items"][0]["kind"] = invalid
+                with self.assertRaisesRegex(ValueError, "kind.*F1"):
+                    jiexi.validate(data)
+                data = sample()
+                data["timeline"] = [{"shot": invalid}]
+                with self.assertRaisesRegex(ValueError, "point to a shot"):
+                    jiexi.validate(data)
+
+    def test_revision_database_handles_are_closed_deterministically(self):
+        from unittest.mock import patch
+        from sqlite3 import Connection, connect
+        opened = []
+
+        def track(path, *args, **kwargs):
+            connection = connect(path, *args, **kwargs)
+            opened.append(connection)
+            return connection
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "project.sqlite"
+            with patch.object(jiexi.sqlite3, "connect", side_effect=track):
+                jiexi.save(database, sample(), 0)
+                jiexi.confirm(database, 1)
+                jiexi.read(database, confirmed=True)
+                with self.assertRaisesRegex(ValueError, "version changed"):
+                    jiexi.save(database, sample(), 0)
+            self.assertTrue(all(isinstance(connection, Connection) for connection in opened))
+            try:
+                for connection in opened:
+                    with self.assertRaisesRegex(jiexi.sqlite3.ProgrammingError, "closed"):
+                        connection.execute("SELECT 1")
+            finally:
+                for connection in opened:
+                    connection.close()
+
+    def test_read_rejects_nonfinite_json_consistently(self):
+        with tempfile.TemporaryDirectory() as directory:
+            input_file = Path(directory) / "draft.json"
+            for number in ("NaN", "Infinity", "-Infinity", "1e9999"):
+                with self.subTest(number=number):
+                    input_file.write_text(
+                        '{"title":"scene","items":[],"note":' + number + '}', encoding="utf-8",
+                    )
+                    with self.assertRaisesRegex(ValueError, "non-finite"):
+                        jiexi.load(input_file)
+
     def test_reordering_distinct_tracks_does_not_change_a_shot(self):
         import copy
         data = sample()
@@ -18,6 +104,30 @@ class WorkflowTest(unittest.TestCase):
         reordered = copy.deepcopy(data)
         reordered["timeline"].reverse()
         self.assertEqual(jiexi.impact(data, reordered)["timeline_changed"], [])
+        reordered["timeline"][0]["source_ms"] = 0
+        self.assertEqual(jiexi.impact(data, reordered)["timeline_changed"], [])
+
+    def test_render_command_stores_large_filter_graph_outside_windows_arguments(self):
+        import subprocess
+        from unittest.mock import patch
+        from preview import run_render
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            graph = "filter graph " * 4000
+
+            def run(args, **kwargs):
+                self.assertNotIn(graph, args)
+                if "-/filter_complex" in args:
+                    return subprocess.CompletedProcess(args, 1, None,
+                                                       "Unrecognized option '/filter_complex'.")
+                index = args.index("-filter_complex_script")
+                self.assertEqual(Path(args[index + 1]).read_text(encoding="utf-8"), graph)
+                return subprocess.CompletedProcess(args, 0)
+
+            with patch("preview.subprocess.run", side_effect=run) as call:
+                run_render(["ffmpeg", "-filter_complex", graph, "out.mp4"], folder)
+                self.assertEqual(call.call_count, 2)
+            self.assertEqual(list(folder.iterdir()), [])
 
     def test_inspection_checks_render_format_before_decoding(self):
         from preview import check_clip

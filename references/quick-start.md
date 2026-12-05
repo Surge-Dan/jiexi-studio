@@ -22,7 +22,7 @@
 
 把这句话发给接戏就能开始：“带我做一遍《只买一根蜡烛》。先用这三镜剪个草稿，我想看看最后一句放在哪里最合适。”
 
-如果装了FFmpeg，可以让Agent运行 `python scripts/starter.py candle-demo`。打开生成的 `preview.mp4`，同时加载同目录的 `preview.srt`。画面用三张示意图，收尾对白留给你录。试听时试一试先让孩子推蜡烛、停一拍再开口，看看店主的反应需不需要多留一点。没有FFmpeg时，可以直接照这张表剪，或查看[示例时间线](../examples/one-candle.json)。
+如果装了FFmpeg，可以让Agent运行 `python scripts/starter.py candle-demo`。打开生成的 `preview.mp4`，同时加载同目录的 `preview.srt`。草稿由三张示意图组成，整段没有声音，对白可以看字幕。想从最少的工作开始，就先录片尾一句，试试孩子推过蜡烛后停一拍再开口。再次试剪时给命令换一个新目录名。没有FFmpeg时，可以直接照这张表剪，或查看[示例时间线](../examples/one-candle.json)。
 
 ## 换一种题材
 

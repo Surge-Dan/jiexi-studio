@@ -5,9 +5,10 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
-from preview import build_command
-from project import encode, load, subtitles
+from preview import build_command, run_render
+from project import encode, load, publish_file, subtitles
 
 
 CARDS = (
@@ -36,7 +37,10 @@ def main():
     common = [ffmpeg, "-hide_banner", "-loglevel", "error", "-n", "-nostdin"]
     created = False
     try:
-        base.mkdir()
+        try:
+            base.mkdir()
+        except FileExistsError:
+            raise ValueError("choose a new folder for the sample") from None
         created = True
         for number, (row, (color, layout)) in enumerate(zip(data["timeline"][:3], CARDS), 1):
             row["path"] = f"card-{number}.bmp"
@@ -50,8 +54,11 @@ def main():
         with (base / "preview.srt").open("x", encoding="utf-8") as stream:
             stream.write(subtitles(data))
         rough = base / "preview.mp4"
-        command, _ = build_command(data, base, ffmpeg, rough, 360, 640)
-        subprocess.run([*command[:1], "-n", *command[1:]], check=True)
+        with tempfile.TemporaryDirectory(dir=base) as temporary:
+            partial = Path(temporary) / "preview.mp4"
+            command, _ = build_command(data, base, ffmpeg, partial, 360, 640)
+            run_render(command, base)
+            publish_file(partial, rough)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         suffix = " Partial sample files were kept; retry with a new folder." if created else ""
         parser.exit(2, f"{exc}{suffix}\n")
@@ -61,4 +68,5 @@ def main():
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     main()

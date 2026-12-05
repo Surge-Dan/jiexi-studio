@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -11,8 +12,11 @@ import sqlite3
 import sys
 import tempfile
 from collections import defaultdict, deque
+from contextlib import closing
 from copy import deepcopy
 from zipfile import ZIP_DEFLATED, ZipFile
+
+from media import check_clip
 
 KINDS = {"episode", "scene", "fact", "character", "asset", "shot", "dialogue",
          "subtitle", "audio", "candidate", "edit", "job", "issue"}
@@ -30,7 +34,15 @@ def unique_object(pairs):
 
 def load(path):
     with Path(path).open(encoding="utf-8-sig") as stream:
-        return json.load(stream, object_pairs_hook=unique_object)
+        return json.load(stream, object_pairs_hook=unique_object,
+                         parse_float=finite_number, parse_constant=finite_number)
+
+
+def finite_number(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"non-finite JSON number: {value}")
+    return number
 
 
 def encode(data):
@@ -47,8 +59,11 @@ def validate(data):
         if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not ID.fullmatch(item["id"]):
             raise ValueError("invalid item id")
         key = item["id"]
-        if key in items or item.get("kind") not in KINDS:
-            raise ValueError(f"duplicate id or invalid kind: {key}")
+        kind = item.get("kind")
+        if not isinstance(kind, str) or kind not in KINDS:
+            raise ValueError(f"invalid kind: {key}")
+        if key in items:
+            raise ValueError(f"duplicate id: {key}")
         if "approved" in item and type(item["approved"]) is not bool:
             raise ValueError(f"approved must be boolean: {key}")
         items[key] = item
@@ -89,7 +104,8 @@ def validate(data):
         raise ValueError("timeline must be a list")
     tracks = defaultdict(list)
     for clip in timeline:
-        if not isinstance(clip, dict) or clip.get("shot") not in items or items[clip["shot"]]["kind"] != "shot":
+        shot = clip.get("shot") if isinstance(clip, dict) else None
+        if not isinstance(shot, str) or shot not in items or items[shot]["kind"] != "shot":
             raise ValueError("timeline row must point to a shot")
         track = clip.get("track")
         if not isinstance(track, str) or not (track == "video" or re.fullmatch(r"audio(?:-[A-Za-z0-9_-]+)?", track)):
@@ -116,7 +132,7 @@ def validate(data):
 def save(path, data, expected):
     validate(data)
     snapshot = encode(data)
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("CREATE TABLE IF NOT EXISTS revisions (version INTEGER PRIMARY KEY, snapshot TEXT NOT NULL)")
         current = db.execute("SELECT COALESCE(MAX(version), 0) FROM revisions").fetchone()[0]
@@ -129,7 +145,7 @@ def save(path, data, expected):
 def confirm(path, expected):
     if not Path(path).is_file():
         raise ValueError(f"project database missing: {path}")
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         current = db.execute("SELECT MAX(version) FROM revisions").fetchone()[0]
         if current is None or expected != current:
@@ -144,7 +160,8 @@ def read(path, version=None, *, confirmed=False):
         raise ValueError("choose a version or the confirmed version")
     if not Path(path).is_file():
         raise ValueError(f"project database missing: {path}")
-    with sqlite3.connect(path) as db:
+    uri = Path(path).resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
         if confirmed:
             table = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'confirmation'").fetchone()
             pointer = db.execute("SELECT version FROM confirmation WHERE id = 1").fetchone() if table else None
@@ -171,7 +188,9 @@ def impact(before, after):
     def timeline_by_shot(data):
         groups = defaultdict(list)
         for row in sorted(data.get("timeline", []), key=lambda clip: (clip["track"], clip["start_ms"])):
-            groups[row["shot"]].append(row)
+            groups[row["shot"]].append({
+                "source_ms": 0, **row,
+            })
         return groups
 
     old_timeline, new_timeline = timeline_by_shot(before), timeline_by_shot(after)
@@ -216,6 +235,13 @@ def publish_file(temporary, output):
         os.rename(temporary, output)
     else:
         os.link(temporary, output)
+
+
+def write_new_text(output, text):
+    with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
+        temporary = Path(scratch) / "export.txt"
+        temporary.write_text(text, encoding="utf-8")
+        publish_file(temporary, output)
 
 
 def freeze(data, base, output):
@@ -269,7 +295,6 @@ def handoff(data, base, ffmpeg=None):
                 state = "verified_bytes" if digest(source) == clip["sha256"] else "changed"
         entry = {**clip, "media": state}
         if ffmpeg and state in {"present_unchecked", "verified_bytes"}:
-            from preview import check_clip
             try:
                 check_clip(clip, base, ffmpeg)
             except (ValueError, OSError) as exc:
@@ -357,8 +382,7 @@ def main():
             result = freeze(load(args.project), args.project.resolve().parent, args.output.resolve())
         elif args.action == "subtitles":
             content = subtitles(load(args.project))
-            with args.output.open("x", encoding="utf-8") as stream:
-                stream.write(content)
+            write_new_text(args.output, content)
             result = {"subtitles": str(args.output)}
         elif args.action == "impact":
             result = impact(load(args.before), load(args.after))
@@ -369,8 +393,7 @@ def main():
         else:
             result = read(args.db, args.version, confirmed=args.confirmed)
             if args.output:
-                with args.output.open("x", encoding="utf-8") as stream:
-                    stream.write(encode(result["project"]) + "\n")
+                write_new_text(args.output, encode(result["project"]) + "\n")
         print(encode(result))
     except (ValueError, OSError, sqlite3.Error, TypeError, KeyError) as exc:
         parser.exit(2, f"{exc}\n")

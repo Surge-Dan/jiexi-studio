@@ -5,11 +5,11 @@ import tempfile
 import unittest
 
 spec = importlib.util.spec_from_file_location("jiexi", Path(__file__).resolve().parents[1] / "scripts/project.py")
-jiexi = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(jiexi)
 sys_path = str(Path(spec.origin).parent)
 import sys
 sys.path.insert(0, sys_path)
+jiexi = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(jiexi)
 
 
 def sample():
