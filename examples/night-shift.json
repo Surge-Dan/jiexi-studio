@@ -1,0 +1,23 @@
+{
+  "title": "夜班代收处（原创结构示例）",
+  "format": "竖屏写实轻喜剧",
+  "items": [
+    {"id": "E01", "kind": "episode", "text": "值班员发现包裹来自明天。"},
+    {"id": "F01", "kind": "fact", "text": "第二集首次公开寄件人姓名。", "approved": true},
+    {"id": "A01", "kind": "asset", "text": "门厅定妆场景", "status": "待提供"},
+    {"id": "S01", "kind": "shot", "text": "门厅建立镜头，台历显示今天。", "depends": [{"id": "A01"}]},
+    {"id": "S02", "kind": "shot", "text": "包裹日期是次日，寄件人一栏在画面外。", "depends": [{"id": "F01", "fields": ["text"]}]},
+    {"id": "S03", "kind": "shot", "text": "值班员抬眼，停顿后说原台词。"},
+    {"id": "D01", "kind": "dialogue", "text": "那我现在算加班，还是算早班？", "depends": [{"id": "S03"}]},
+    {"id": "E02", "kind": "episode", "text": "首个镜头揭晓寄件人。", "depends": [{"id": "F01", "fields": ["text"]}]},
+    {"id": "T01", "kind": "subtitle", "start_ms": 900, "end_ms": 4500, "text": "夜班代收处。离打烊还有五分钟。"},
+    {"id": "T02", "kind": "subtitle", "start_ms": 7500, "end_ms": 12500, "text": "日期盖的是明天。"},
+    {"id": "T03", "kind": "subtitle", "start_ms": 19200, "end_ms": 23500, "text": "那我现在算加班，还是算早班？", "depends": [{"id": "D01", "fields": ["text"]}]}
+  ],
+  "timeline": [
+    {"shot": "S01", "track": "video", "start_ms": 0, "end_ms": 5000},
+    {"shot": "S02", "track": "video", "start_ms": 5000, "end_ms": 18000},
+    {"shot": "S03", "track": "video", "start_ms": 18000, "end_ms": 25000},
+    {"shot": "S03", "track": "audio-dialogue", "start_ms": 19200, "end_ms": 23500}
+  ]
+}

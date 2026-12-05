@@ -30,7 +30,9 @@
 
 **使用完整Skill包。** 将包里的`jiexi-studio`目录放入Codex已配置的Skills目录，再在新对话中调用`$jiexi-studio`。
 
-**使用GitHub仓库。** 当前公开仓提供Python工具、测试和本页说明。可直接运行[本地工具](#本地工具)，也可配合你已有的短剧制作流程使用。完整包里的`SKILL.md`和专科参考需随包安装。
+**使用GitHub仓库。** 下载或检出整个仓库，以`jiexi-studio`命名安装目录，保留`SKILL.md`、`references/`、`scripts/`和`examples/`的相对结构。安装后在新对话输入`$jiexi-studio`。
+
+第一次做短剧，可以说“用接戏带我跑一遍夜班代收处”。有本地FFmpeg时可直接运行`python scripts/starter.py night-shift-demo`，输出25秒静帧排演和外挂字幕。没有FFmpeg时可通过[新手工作卡](references/quick-start.md)拿到分秒明确的剪辑表。
 
 ```text
 使用$jiexi-studio，把这个开场写成30秒的社区轻喜剧，保留最后一句台词。
@@ -141,13 +143,13 @@ python scripts/project.py impact before.json proposed.json
 
 ## 项目保存与素材
 
-项目状态保存在本地。版本记录保存的是剧情、时间线和文件引用，旧媒体可用带版本号的文件名保留。FFmpeg预览使用你提供的本地素材，缺图和缺音会标出位置。付费生成与外部上传按你的授权执行。
+项目状态保存在本地。保存草稿后，用户确认时用`confirm`锁定版本，续作可用`show --confirmed`回读。要跨电脑交接时用`freeze`冻结当前JSON引用的时间线媒体，再连同字幕和粗剪一起交。FFmpeg预览会标出缺图和缺音位置。命令与边界见[项目工具](references/10-project-tools.md)。
 
 时间线里的`start_ms`和`end_ms`是成片位置，`source_ms`是从源片哪一刻开始取。比如一段素材生成了6秒，真正能用的只有其中0.7秒，就按0.7秒排进去。相对素材路径以项目JSON所在目录为准。
 
 ## 验证范围
 
-公开工具已做7项回归测试，覆盖保存与恢复、版本冲突、跨对象影响、时间线变更和预览输入检查。也跑通过含视频、静帧与音轨的本地MP4试剪。
+测试覆盖版本冲突、确认版恢复、素材冻结与验证、跨对象影响、时间线变更和字幕导出。装有FFmpeg时还会跑新手排演、冻结包在新目录复剪、坏素材拦截和占位交付检查。若FFmpeg未加入PATH，可将`JIE_XI_FFMPEG`设为其可执行文件路径。
 
 ```bash
 python -m unittest discover -s tests

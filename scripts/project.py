@@ -1,12 +1,18 @@
 """Validate, version and hand off a local short-drama project."""
 
 import argparse
+import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import sys
+import tempfile
 from collections import defaultdict, deque
+from copy import deepcopy
+from zipfile import ZIP_DEFLATED, ZipFile
 
 KINDS = {"episode", "scene", "fact", "character", "asset", "shot", "dialogue",
          "subtitle", "audio", "candidate", "edit", "job", "issue"}
@@ -93,6 +99,9 @@ def validate(data):
             raise ValueError("invalid timeline range")
         if "path" in clip and (not isinstance(clip["path"], str) or not clip["path"].strip()):
             raise ValueError("invalid media path")
+        if "sha256" in clip and (not clip.get("path") or not isinstance(clip["sha256"], str)
+                                 or not re.fullmatch(r"[0-9a-f]{64}", clip["sha256"])):
+            raise ValueError("media sha256 requires a path and a valid digest")
         duration = clip.get("duration_ms")
         if duration is not None and (type(duration) is not int or source + end - start > duration):
             raise ValueError(f"source range exceeds recorded duration: {clip['shot']}")
@@ -117,10 +126,31 @@ def save(path, data, expected):
     return current + 1
 
 
-def read(path, version=None):
+def confirm(path, expected):
     if not Path(path).is_file():
         raise ValueError(f"project database missing: {path}")
     with sqlite3.connect(path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        current = db.execute("SELECT MAX(version) FROM revisions").fetchone()[0]
+        if current is None or expected != current:
+            raise ValueError(f"version changed: expected {expected}, found {current}")
+        db.execute("CREATE TABLE IF NOT EXISTS confirmation (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)")
+        db.execute("INSERT OR REPLACE INTO confirmation VALUES (1, ?)", (current,))
+    return current
+
+
+def read(path, version=None, *, confirmed=False):
+    if version is not None and confirmed:
+        raise ValueError("choose a version or the confirmed version")
+    if not Path(path).is_file():
+        raise ValueError(f"project database missing: {path}")
+    with sqlite3.connect(path) as db:
+        if confirmed:
+            table = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'confirmation'").fetchone()
+            pointer = db.execute("SELECT version FROM confirmation WHERE id = 1").fetchone() if table else None
+            if not pointer:
+                raise ValueError("no confirmed version")
+            version = pointer[0]
         if version is None:
             row = db.execute("SELECT * FROM revisions ORDER BY version DESC LIMIT 1").fetchone()
         else:
@@ -140,7 +170,7 @@ def impact(before, after):
             changes[key] = fields
     def timeline_by_shot(data):
         groups = defaultdict(list)
-        for row in data.get("timeline", []):
+        for row in sorted(data.get("timeline", []), key=lambda clip: (clip["track"], clip["start_ms"])):
             groups[row["shot"]].append(row)
         return groups
 
@@ -163,7 +193,8 @@ def impact(before, after):
                 queue.append((child, None))
     return {
         "project_fields": sorted(k for k in before.keys() | after.keys()
-                                 if k not in {"items", "timeline"} and before.get(k) != after.get(k)),
+                                 if k not in {"items", "timeline"}
+                                 and (k not in before or k not in after or before[k] != after[k])),
         "changed": changes,
         "timeline_changed": timeline,
         "impacted": [{"id": key, "via": parent} for key, parent in propagated.items()
@@ -172,25 +203,131 @@ def impact(before, after):
     }
 
 
-def handoff(data, base):
+def digest(path):
+    sha = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            sha.update(block)
+    return sha.hexdigest()
+
+
+def publish_file(temporary, output):
+    if os.name == "nt":
+        os.rename(temporary, output)
+    else:
+        os.link(temporary, output)
+
+
+def freeze(data, base, output):
+    """Capture timeline media with portable paths in a new archive."""
+    validate(data)
+    if output.suffix.lower() != ".zip" or output.exists():
+        raise ValueError("output must be a new .zip file")
+    snapshot = deepcopy(data)
+    with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
+        work = Path(scratch)
+        package = work / "handoff.zip"
+        inputs = {}
+        names = set()
+        with ZipFile(package, "w", ZIP_DEFLATED) as archive:
+            for row in snapshot.get("timeline", []):
+                if not row.get("path"):
+                    continue
+                source = (base / row["path"]).resolve()
+                if not source.is_file() or source == output.resolve():
+                    raise ValueError(f"missing media: {row['shot']} / {row['track']}")
+                if source not in inputs:
+                    staged = work / "media"
+                    shutil.copyfile(source, staged)
+                    checksum = digest(staged)
+                    suffix = source.suffix.lower()
+                    if not re.fullmatch(r"\.[a-z0-9]{1,10}", suffix):
+                        suffix = ""
+                    entry = f"media/{checksum}{suffix}"
+                    if entry not in names:
+                        archive.write(staged, entry)
+                        names.add(entry)
+                    inputs[source] = (entry, checksum)
+                entry, checksum = inputs[source]
+                if row.get("sha256", checksum) != checksum:
+                    raise ValueError(f"media changed: {row['shot']} / {row['track']}")
+                row.update(path=entry, sha256=checksum)
+            archive.writestr("project.json", encode(snapshot) + "\n")
+        publish_file(package, output)
+    return {"archive": str(output), "media_files": len(names)}
+
+
+def handoff(data, base, ffmpeg=None):
     items = validate(data)
     clips = []
     for clip in sorted(data.get("timeline", []), key=lambda row: (row["start_ms"], row["track"])):
         state = "placeholder"
         if clip.get("path"):
-            state = "present" if (base / clip["path"]).is_file() else "missing"
-        clips.append({**clip, "media": state})
+            source = base / clip["path"]
+            state = "present_unchecked" if source.is_file() else "missing"
+            if state == "present_unchecked" and "sha256" in clip:
+                state = "verified_bytes" if digest(source) == clip["sha256"] else "changed"
+        entry = {**clip, "media": state}
+        if ffmpeg and state in {"present_unchecked", "verified_bytes"}:
+            from preview import check_clip
+            try:
+                check_clip(clip, base, ffmpeg)
+            except (ValueError, OSError) as exc:
+                entry.update(media="unusable", detail=str(exc))
+            else:
+                entry["decodable"] = True
+        clips.append(entry)
     groups = defaultdict(list)
     for item in items.values():
         groups[item["kind"]].append(item)
     return {"title": data["title"], "timeline": clips, "items_by_kind": dict(groups)}
 
 
+def subtitles(data):
+    validate(data)
+    duration = max((row["end_ms"] for row in data.get("timeline", [])), default=0)
+    cues = []
+    for item in data["items"]:
+        if item["kind"] != "subtitle":
+            continue
+        start, end, line = (item.get(field) for field in ("start_ms", "end_ms", "text"))
+        if type(start) is not int or type(end) is not int or not 0 <= start < end <= duration:
+            raise ValueError(f"invalid subtitle range: {item['id']}")
+        if not isinstance(line, str):
+            raise ValueError(f"subtitle text is required: {item['id']}")
+        lines = line.splitlines()
+        if not lines or not all(part.strip() for part in lines):
+            raise ValueError(f"subtitle contains an empty line: {item['id']}")
+        cues.append((start, end, item["id"], "\n".join(lines)))
+    cues.sort()
+    if any(left[1] > right[0] for left, right in zip(cues, cues[1:])):
+        raise ValueError("overlapping subtitles")
+    if not cues:
+        raise ValueError("no timed subtitle items")
+
+    def timestamp(ms):
+        hours, remainder = divmod(ms, 3600000)
+        minutes, remainder = divmod(remainder, 60000)
+        seconds, fraction = divmod(remainder, 1000)
+        return f"{hours:02}:{minutes:02}:{seconds:02},{fraction:03}"
+
+    return "\n\n".join(f"{index}\n{timestamp(start)} --> {timestamp(end)}\n{line}"
+                       for index, (start, end, _, line) in enumerate(cues, 1)) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
-    for name in ("validate", "handoff"):
-        sub.add_parser(name).add_argument("project", type=Path)
+    sub.add_parser("validate").add_argument("project", type=Path)
+    hand = sub.add_parser("handoff")
+    hand.add_argument("project", type=Path)
+    hand.add_argument("--ffmpeg", nargs="?", const="ffmpeg")
+    bundle = sub.add_parser("freeze")
+    bundle.add_argument("project", type=Path)
+    bundle.add_argument("output", type=Path)
+    srt = sub.add_parser("subtitles")
+    srt.add_argument("project", type=Path)
+    srt.add_argument("output", type=Path)
     compare = sub.add_parser("impact")
     compare.add_argument("before", type=Path)
     compare.add_argument("after", type=Path)
@@ -198,22 +335,39 @@ def main():
     commit.add_argument("db", type=Path)
     commit.add_argument("project", type=Path)
     commit.add_argument("--expected", type=int, required=True)
+    approve = sub.add_parser("confirm")
+    approve.add_argument("db", type=Path)
+    approve.add_argument("--expected", type=int, required=True)
     show = sub.add_parser("show")
     show.add_argument("db", type=Path)
-    show.add_argument("--version", type=int)
+    selection = show.add_mutually_exclusive_group()
+    selection.add_argument("--version", type=int)
+    selection.add_argument("--confirmed", action="store_true")
     show.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
         if args.action == "validate":
             result = {"valid": True, "items": len(validate(load(args.project)))}
         elif args.action == "handoff":
-            result = handoff(load(args.project), args.project.resolve().parent)
+            ffmpeg = shutil.which(args.ffmpeg) if args.ffmpeg else None
+            if args.ffmpeg and not ffmpeg:
+                raise ValueError("FFmpeg not found")
+            result = handoff(load(args.project), args.project.resolve().parent, ffmpeg)
+        elif args.action == "freeze":
+            result = freeze(load(args.project), args.project.resolve().parent, args.output.resolve())
+        elif args.action == "subtitles":
+            content = subtitles(load(args.project))
+            with args.output.open("x", encoding="utf-8") as stream:
+                stream.write(content)
+            result = {"subtitles": str(args.output)}
         elif args.action == "impact":
             result = impact(load(args.before), load(args.after))
         elif args.action == "save":
             result = {"version": save(args.db, load(args.project), args.expected)}
+        elif args.action == "confirm":
+            result = {"confirmed_version": confirm(args.db, args.expected)}
         else:
-            result = read(args.db, args.version)
+            result = read(args.db, args.version, confirmed=args.confirmed)
             if args.output:
                 with args.output.open("x", encoding="utf-8") as stream:
                     stream.write(encode(result["project"]) + "\n")

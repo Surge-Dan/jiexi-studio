@@ -1,0 +1,4 @@
+interface:
+  display_name: "接戏 AI 短剧工作室"
+  short_description: "从中文短剧创作到分镜、试剪、审片与跨集接续"
+  default_prompt: "使用 $jiexi-studio，根据我已有的材料完成当前短剧任务，列出可沿用的内容和需要确认的制作决定。"

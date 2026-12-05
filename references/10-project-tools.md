@@ -1,0 +1,34 @@
+# 本地项目、影响检查与试剪工具
+
+使用 Python 3.9+。将用户项目放在获准写入的路径，脚本路径指向本 Skill 的目录。仅做一句台词或一个提示词时直接答。
+
+## 最小记录
+
+- 项目 JSON 使用 `title` 和 `items`。对象使用稳定的 `id` 和 `kind`。kind 可用 episode、scene、fact、character、asset、shot、dialogue、subtitle、audio、candidate、edit、job、issue。
+- 每个对象可附正文、源位置、模型和计费、`approved` 布尔值及其他必要字段。被确认的决定才标为批准。
+- 子对象 `depends` 为依赖列表。例如 `[{"id":"F02","fields":["text"]}]` 表示读取上游事实的 text。省略 fields 表示依赖该完整对象。实际使用的字幕、镜头、成片和作业都可登记。关联不全时，报告待查范围，项目级字段或时间线变更要单独核对。
+- 可选 `timeline`。每行包含已有 shot ID、track、start_ms、end_ms、可选 path、source_ms、duration_ms。画面轨为 video，声音轨为 audio 或 audio-角色名的 ASCII 标识。重叠的声音用不同轨道；同轨不重叠。时间均为整数毫秒。相对路径以项目 JSON 所在目录计算，另建议记录素材来源和使用许可。无 path 的行表示占位。
+
+## 操作
+
+| 命令 | 用途 |
+|---|---|
+| `python scripts/project.py validate project.json` | 检查对象、引用、循环依赖、时间范围和同轨重叠。 |
+| `python scripts/project.py handoff project.json --ffmpeg` | 返回文件状态，用 FFmpeg 核对实际范围是否可解码。也可用 `--ffmpeg 可执行文件`。省略该项时只检查存在性和已有指纹。 |
+| `python scripts/project.py save project.sqlite project.json --expected 0` | 首次保存。后续用实际读取到的版本号作为 expected。版本冲突时重新读取并核对改动。 |
+| `python scripts/project.py confirm project.sqlite --expected 1` | 仅在用户确认采用第 1 版时，将仍处于最新的第 1 版设为确认版。保存新草稿不会改变此指针。 |
+| `python scripts/project.py show project.sqlite --confirmed --output confirmed.json` | 单独读取确认版。早期工程首次显式确认前没有确认版。输出文件放在原工程目录可沿用相对媒体路径。 |
+| `python scripts/project.py show project.sqlite --version 1 --output old.json` | 读历史快照并导出到新文件。保留项目相对路径时放在同一目录。省略 version 读最新版。回退时以现版本为 expected，把旧快照保存为新版本。 |
+| `python scripts/project.py impact old.json proposed.json` | 提交前比较被编辑对象、依赖影响、未命中的对象、项目字段与时间线。实际复用仍核对源片和覆盖情况。 |
+| `python scripts/preview.py project.json preview.mp4` | 使用本地 FFmpeg 拼出粗剪，默认 540×960，25 帧每秒。也可通过 `--ffmpeg` 明确选择；`--width`、`--height` 设置画布。 |
+| `python scripts/preview.py confirmed.json cut.mp4 --final` | 执行渲染时拒绝占位行和可见空档。该技术检查之外，还要审看完整作品、音轨和授权。 |
+| `python scripts/project.py subtitles confirmed.json cut.srt` | 将带 `start_ms`、`end_ms` 和 `text` 的 subtitle 条目导出 SRT，拒绝超出时轴或重叠的条目。外挂字幕可在播放器或编辑器中载入。 |
+| `python scripts/project.py freeze confirmed.json timeline.zip` | 复制该 JSON 引用的时间线媒体并记录 SHA-256，输出可搬运的压缩包。解压后以包内 `project.json` 为入口。 |
+
+可复制 [原创示例项目](../examples/night-shift.json) 到工作区。命令中的 scripts 路径按实际安装位置使用。
+
+预览会标出画面空缺和音频占位。需要视频原声时，在音频轨引用同一源片的对应范围。输出为新 MP4，非 Windows 系统的输出卷需支持硬链接。缺 FFmpeg 或编解码器时使用交接表。交接中的 `present_unchecked` 表示文件存在，`verified_bytes` 表示与冻结指纹匹配，只有解码检查通过才额外出现 `decodable: true`。
+
+确认版本保存 JSON 和路径。要保住该时刻的媒体字节，应在其仍可用时另外执行 freeze。冻结包复制时间线引用的文件。条目正文中的路径、资产库未采用的文件、SRT 和 MP4 需要按交付范围另外整理；项目 JSON 会随包保留，分享前检查其中的说明和隐私信息。返工单里的 `unaffected` 仅指已登记关系未命中，可复用情况仍需看片判断。
+
+自动生成作业如由宿主或已有适配器执行，保存供应商作业 ID 和对应版本。响应中断时先查状态，避免重复扣费。过期版本的结果仍可留作候选，交用户决定是否采用。无已连通端点时只交手动制作包。
