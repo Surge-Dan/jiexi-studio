@@ -2,4 +2,5 @@ __pycache__/
 *.py[cod]
 *.sqlite
 *.sqlite-*
+# Keep previously imported private files out of commits after upgrading.
 /references/studio/

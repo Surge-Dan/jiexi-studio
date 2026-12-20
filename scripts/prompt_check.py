@@ -8,6 +8,16 @@ ASSET = re.compile(r"@(?:图片|图|视频|音频)[0-9]+")
 
 
 def check(body, assets=(), lines=(), limit=None):
+    if not isinstance(body, str):
+        raise ValueError("提示词应为文本")
+    if limit is not None and (type(limit) is not int or limit <= 0):
+        raise ValueError("字符上限必须为正整数")
+    if not isinstance(assets, (tuple, list)) or any(
+            not isinstance(a, str) or not ASSET.fullmatch(a) for a in assets):
+        raise ValueError("请提供素材编号列表")
+    if not isinstance(lines, (tuple, list)) or any(
+            not isinstance(s, str) or not s.strip() for s in lines):
+        raise ValueError("请提供非空台词列表")
     problems = []
     if not body.strip():
         problems.append("正文为空")
@@ -32,15 +42,11 @@ def main():
     parser.add_argument("--asset", action="append", default=[])
     parser.add_argument("--line", action="append", default=[])
     args = parser.parse_args()
-    if args.limit is not None and args.limit <= 0:
-        parser.error("字符上限必须为正数")
-    if any(not ASSET.fullmatch(a) for a in args.asset) or any(not s.strip() for s in args.line):
-        parser.error("请检查素材编号或空台词")
     try:
         body = args.file.read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeError) as exc:
+        problems = check(body, args.asset, args.line, args.limit)
+    except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    problems = check(body, args.asset, args.line, args.limit)
     print(f"正文{len(body)}字符，按换行符LF计。")
     for issue in problems:
         print(issue)

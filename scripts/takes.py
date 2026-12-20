@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 import project
+from prompt_check import check
 
 
 def pos(n, name, minimum=0):
@@ -44,6 +45,9 @@ def conform(book, name):
         if cut.get("mode") == "generate" and not cut.get("prompt"):
             issues.append(f"{key} 补一条可执行的生成描述")
         if cut.get("prompt"):
+            problems = check(cut["prompt"], cut.get("assets", []),
+                             cut.get("lines", []), cut.get("limit"))
+            issues.extend(f"{key} 第{len(starts[key])}次：{p}" for p in problems)
             notes.append("试拍提示　" + cut["prompt"])
         clock += duration
     if not clock or clock != book.get("duration_ms", clock):
@@ -56,7 +60,10 @@ def conform(book, name):
         occurrence = pos(cue.get("occurrence", 1), anchor, 1)
         if anchor not in starts or occurrence > len(starts[anchor]):
             raise ValueError(f"missing cue anchor: {anchor} #{occurrence}")
-        t = starts[anchor][occurrence-1] + cue.get("offset", 0)
+        offset = cue.get("offset", 0)
+        if type(offset) is not int:
+            raise ValueError(f"{anchor}: integer offset required")
+        t = starts[anchor][occurrence-1] + offset
         end = t + pos(cue["ms"], anchor, 1)
         if not 0 <= t < end <= clock:
             raise ValueError(f"cue outside cut: {anchor}")
@@ -76,6 +83,30 @@ def conform(book, name):
                 check=plan["check"], review_notes=issues, unused=sorted(set(pool)-used))
     project.validate(data)
     return data, notes
+
+
+def sound_sheet(plan, data):
+    """Reuse the conformed event times. No inference from media files."""
+    events = []
+    timed = [item for item in data["items"] if item["kind"] == "audio"]
+    for cue, item in zip(plan.get("cues", []), timed):
+        role = cue.get("role", "speech")
+        if role not in ("speech", "music", "effect", "ambience", "silence"):
+            raise ValueError(f"unknown sound role: {role}")
+        events.append(dict(start_ms=item["start_ms"], end_ms=item["end_ms"],
+                           role=role, text=item["text"], at=cue["at"],
+                           protect=role in ("speech", "silence") or cue.get("protect") is True))
+    events.sort(key=lambda e: e["start_ms"])
+    windows = []
+    for event in events:
+        if not event["protect"]:
+            continue
+        start, end = event["start_ms"], event["end_ms"]
+        if windows and windows[-1][1] >= start:
+            windows[-1][1] = max(windows[-1][1], end)
+        else:
+            windows.append([start, end])
+    return {"events": events, "keep_clear_ms": windows}
 
 
 def compare(a, b):
@@ -101,6 +132,7 @@ def main():
     parser.add_argument("book", type=Path)
     parser.add_argument("take")
     parser.add_argument("--compare")
+    parser.add_argument("--sound", action="store_true", help="列出声音事件和需避让的毫秒区间")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
@@ -110,8 +142,16 @@ def main():
                   "review": data["review_notes"], "unused": data["unused"],
                   "end_state": data["end_state"], "style": data.get("style", []),
                   "placeholders": [r["shot"] for r in data["timeline"] if not r.get("path")]}
+        if args.sound:
+            report["sound"] = {args.take: sound_sheet(book["takes"][args.take], data)}
         if args.compare:
-            report["delta"] = compare(data, conform(book, args.compare)[0])
+            other, _ = conform(book, args.compare)
+            report["delta"] = compare(data, other)
+            report["compare_review"] = other["review_notes"]
+            if args.sound:
+                sheet = sound_sheet(book["takes"][args.compare], other)
+                report["sound"][args.compare] = sheet
+                report["delta"]["sound_changed"] |= sheet != report["sound"][args.take]
         if args.output:
             if args.output.parent.resolve() != args.book.resolve().parent:
                 raise ValueError("keep project beside source book for relative paths")
