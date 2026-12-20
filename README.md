@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎬接戏·JiexiStudio
+# 🎬接戏 · JiexiStudio
 
 **中文短剧创作助手**
 
