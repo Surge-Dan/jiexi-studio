@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 import project
-from prompt_check import check
+from prompt_check import check, framing_notes
 
 
 def pos(n, name, minimum=0):
@@ -47,6 +47,7 @@ def conform(book, name):
         if cut.get("prompt"):
             problems = check(cut["prompt"], cut.get("assets", []),
                              cut.get("lines", []), cut.get("limit"))
+            problems.extend(framing_notes(cut["prompt"]))
             issues.extend(f"{key} 第{len(starts[key])}次：{p}" for p in problems)
             notes.append("试拍提示　" + cut["prompt"])
         clock += duration

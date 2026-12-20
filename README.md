@@ -62,6 +62,21 @@
 
 ## 🧭使用指南
 
+从你手头已有的内容开始，做到这次需要的那一步就可以停。
+
+```mermaid
+flowchart LR
+    A[一句灵感] --> B[故事与分集]
+    B --> C[剧本与台词]
+    C --> D[角色与分镜]
+    D --> E[生成提示词]
+    E -.自行拍摄或生成.-> F[已有片段]
+    F --> G[试剪与声音]
+    G --> H{镜头够用吗}
+    H -->|够用| I[审看与交片]
+    H -->|需要补镜| D
+```
+
 |适用场景|使用环节|输出内容|
 |---|---|---|
 |有原著或故事构思，需要改成短剧|[01、故事改编](#story)|故事梗概、分集安排、第一场戏|
@@ -199,6 +214,20 @@
 
 ### 07、改稿与交片
 
+想把分镜留到下次接着做，可以直接说“把这场戏整理成工程草稿，先给我一份带时间的字幕”。接戏可以从[这类分镜表](examples/door.md)整理出镜头、素材、台词和时间线。没有录音时，字幕时间先按分镜暂排。
+
+```mermaid
+flowchart TD
+    A[改了一句台词] --> B[查找已关联的字幕和配音]
+    A --> C{画面里看得见口型吗}
+    C -->|看得见| D[核对口型和时长]
+    C -->|看不见| E[先试原画面配新声音]
+    B --> F[对照新旧版本试剪]
+    D --> F
+    E --> F
+    F --> G[确认采用后再交片]
+```
+
 改稿时，把原句、新句和对应画面一起发给接戏，方便判断这次修改是否涉及重拍。
 
 > 旧版里女儿说的是“妈，我回来了”。我想换成“妈，还有饭吗？”。她没露脸，镜头一直拍着妈妈。帮我看看哪些要重做，哪些可以留。
@@ -280,7 +309,8 @@
 <details>
 <summary><strong>想深入了解创作方法和本地工具？</strong></summary>
 
-- [写戏与改稿](references/craft.md)·[角色、分镜与提示词](references/11-production-guide.md)
+- [故事开发](references/08-story-and-series.md)·[写戏与改稿](references/writing.md)·[创作方法](references/craft.md)
+- [角色与场面](references/staging.md)·[分镜与提示词](references/11-production-guide.md)·[声音设计](references/sound.md)
 - [试剪与审片](references/09-edit-and-review.md)·[对照剪法与跨集接续](references/workbench.md)
 - [项目保存与素材打包](references/10-project-tools.md)·[确认版本与交片检查](references/delivery.md)
 
@@ -289,6 +319,8 @@
 </details>
 
 ## 💌贡献与反馈
+
+想看接戏在实际创作中表现如何，可以读[两轮创作对照](evals/README.md)。里面有家庭戏、悬疑对白和奇幻分镜的原稿、盲评意见，以及仍需改进的地方。
 
 使用中遇到问题，欢迎在[Issues](https://github.com/Surge-Dan/jiexi-studio/issues)反馈。请附上脱敏后的输入、预期效果和实际结果，方便复现。
 

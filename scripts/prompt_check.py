@@ -7,6 +7,20 @@ from pathlib import Path
 ASSET = re.compile(r"@(?:图片|图|视频|音频)[0-9]+")
 
 
+def framing_notes(body):
+    """Flag a possible line-of-sight conflict, never reject a camera choice."""
+    notes = []
+    for unit in re.split(r"[\n；]|切到|转为|切至", body):
+        flat_view = re.search(r"(?<!不)(?<!避免)(?<!不要)(?:低机位|贴地|贴桌|平贴|齐平|贴着桌面)", unit)
+        surface = re.search(r"摊开|摊着|平摊|铺开|平放|桌面上|地面上|平铺", unit)
+        detail = re.search(r"图案|屏幕|照片|墨影|人影|纸上|地图|字迹|表盘|书页|图纸|画中|纸面", unit)
+        if flat_view and surface and detail and not re.search(r"俯拍|俯视|俯角|斜俯|举起|竖起|立起|倾斜", unit):
+            notes.append(f"构图待核：{flat_view[0]}拍平放的物件可能只剩窄边。"
+                         "若要看清表面细节，试稍抬机位俯拍，或改变物件角度。")
+            break
+    return notes
+
+
 def check(body, assets=(), lines=(), limit=None):
     if not isinstance(body, str):
         raise ValueError("提示词应为文本")
@@ -50,8 +64,11 @@ def main():
     print(f"正文{len(body)}字符，按换行符LF计。")
     for issue in problems:
         print(issue)
+    for note in framing_notes(body):
+        print(note)
     return int(bool(problems))
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())

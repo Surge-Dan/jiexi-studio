@@ -6,7 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from prompt_check import check
+from prompt_check import check, framing_notes
 from takes import conform, sound_sheet
 
 
@@ -15,6 +15,14 @@ def example(name):
 
 
 class CreationTest(unittest.TestCase):
+    def test_camera_notes_are_advisory(self):
+        shot = "贴桌拍摄，桌面上平铺地图，图案清晰。"
+        self.assertTrue(framing_notes(shot))
+        self.assertFalse(check(shot))
+        for prompt in ("略带俯角的低机位，桌面上平铺地图，图案清晰。", "低机位，人物奔跑。", "低机位拍鞋，切到平放的照片。",
+                       "避免低机位，拍清摊开的书页。", "贴地拍摄，举起平放的照片。"):
+            self.assertFalse(framing_notes(prompt))
+
     def test_offline_routes(self):
         entry = (ROOT / "SKILL.md").read_text(encoding="utf8")
         for name in ["writing", "staging", "sound", "08-story-and-series", "11-production-guide"]:

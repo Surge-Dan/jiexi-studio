@@ -2,7 +2,15 @@
 
 使用 Python 3.9+。将用户项目放在获准写入的路径，脚本路径指向本 Skill 的目录。仅做一句台词或一个提示词时直接答。
 
-## 最小记录
+## 从分镜建工程
+
+创作者要保留分镜继续制作时，助手把已写好的单场内容排成[夜归示例](../examples/door.md)的Markdown表，直接运行`python scripts/scene.py board.md draft.json`。标题为场名，每行一个稳定镜号，秒数最多三位小数。素材按“、”分开，同名共用，版本不同要写明。无对白留空，不用横线代替台词。最后一列可整体省略，有值时是相对该镜头的起止秒数。原文竖线写成`\|`。
+
+按原句建立说话人、对白、逐字字幕、配音占位和镜头依赖。未给对白秒段时暂按整镜计时，助手需在交接时提示校时。用`python scripts/project.py subtitles draft.json draft.srt`可另出字幕。无实片时仍是占位项目，别报告成片。保存和确认按下表分开做。
+
+只用它新建单场草稿。多句重叠、画外音跨镜或已有工程时，直接沿用原项目和下方多轨格式，别为套表格切断台词。用户要求局部修改时保留原ID和媒体路径，另存新稿，再比较影响。没有Python权限时交同一张分镜表即可。
+
+## 项目字段
 
 - 项目 JSON 使用 `title` 和 `items`。对象使用稳定的 `id` 和 `kind`。kind 可用 episode、scene、fact、character、asset、shot、dialogue、subtitle、audio、candidate、edit、job、issue。
 - 每个对象可附正文、源位置、模型和计费、`approved` 布尔值及其他必要字段。被确认的决定才标为批准。
