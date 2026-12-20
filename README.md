@@ -14,6 +14,10 @@
 
 ## 从哪一步开始
 
+可以直接说“原词别动，把谜底留到最后，先用现有素材试剪”。接戏会先核对哪些画面和声音透露了答案，给出能执行的剪法。只要一句就只改一句。
+
+已有素材可看[试剪与接续](references/workbench.md)。想看同一个故事换一种讲法，试试 `python scripts/takes.py examples/cuts/letter.json A --compare B`，或换成 [人物](examples/cuts/choice.json)、[喜剧](examples/cuts/comedy.json)、[非遗](examples/cuts/fan.json)。案例是用公开情节编排的讲解时间线，尚未加载剧集视频。工具负责比较已写好的两种剪法，不联网、不生成原片。
+
 |你手上有|接戏帮你做什么|你会拿到|
 |---|---|---|
 |一句脑洞或几章原著|理清故事怎么发展，安排每集讲到哪儿|故事方案、分集稿、场景与对白|
@@ -31,7 +35,13 @@
 装好后告诉我怎么在对话里调用它。
 ```
 
-如果Agent没有安装Skill的入口，但能读取项目文件，就请它打开仓库，先读`SKILL.md`，再告诉它你想做哪一步。想先看一个完整例子，可以从[《只买一根蜡烛》](references/quick-start.md)开始。这是一段25秒的小故事，可以直接看镜头表，也可以用FFmpeg做一次粗剪。
+如果 Agent 能读项目文件，请它打开 `SKILL.md`，告诉它你卡在哪里。试试[两个有公开出处的创作练习](references/quick-start.md)，也可以直接用自己的稿子。
+
+## 改词、改揭晓顺序和交片
+
+“这场戏把女主剪得像在等人救，现有素材怎么接？”看[按问题找解法](references/craft.md)。只需改一句时直接给一句。
+
+“最后一句换了，哪些能留？”使用 [改稿与交片](references/delivery.md)。新项目可以登记台词对应的声音和字幕，比较新旧时码，按确认版导出 MP4、可选 SRT 与文件清单。旧工程仍可走草稿流程。
 
 只有一个故事点子，可以这样说。
 
@@ -123,10 +133,10 @@
 
 ```json
 {
-  "title":"只买一根蜡烛",
+  "title":"第49集人物转折分析",
   "items":[
-    {"id":"F01","kind":"fact","text":"结尾才揭晓今天是蛋糕店开业一周年","approved":true},
-    {"id":"S01","kind":"shot","text":"蜡烛特写，暂时不拍柜台后面的店主","depends":[{"id":"F01","fields":["text"]}]}
+    {"id":"F01","kind":"fact","text":"她从隐忍转向主动反抗","approved":true},
+    {"id":"S01","kind":"shot","text":"分析是谁先作出决定","depends":[{"id":"F01","fields":["text"]}]}
   ],
   "timeline":[
     {"shot":"S01","track":"video","start_ms":0,"end_ms":2000}
@@ -167,7 +177,7 @@ python scripts/project.py impact before.json proposed.json
 ```text
 SKILL.md     # 接戏的入口，先从这里读
 references/ # 写戏、分镜、试剪和项目交接的使用说明
-examples/   # 《只买一根蜡烛》示例
+examples/   # 剧情分析与改稿练习
 scripts/    # 保存项目、对照改稿、导出字幕和试剪
 tests/      # 测试项目保存、素材检查和本地出片
 ```

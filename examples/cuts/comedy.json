@@ -1,0 +1,100 @@
+{
+  "title": "《万万没想到》低成本武侠篇",
+  "source": "https://m.tvmao.com/mip_drama/MSI0Yy4%3D/episode",
+  "style": [
+    "把剧组条件和戏中营救分层，保留刻意粗糙的设计。"
+  ],
+  "duration_ms": 10000,
+  "required": [
+    "Quest",
+    "Actor",
+    "FX",
+    "End"
+  ],
+  "pool": {
+    "Quest": {
+      "text": "王大锤在戏里要营救公主"
+    },
+    "Actor": {
+      "text": "对手演员沉迷表演"
+    },
+    "FX": {
+      "text": "剧组的简陋道具与特效"
+    },
+    "End": {
+      "text": "戏中营救成功"
+    }
+  },
+  "takes": {
+    "A": {
+      "intent": "冷面讲解，观众先信这是正经武侠",
+      "cuts": [
+        {
+          "id": "Quest",
+          "ms": 2800,
+          "mode": "edit",
+          "direction": "第一处破绽前给严肃配乐，露出道具时硬停，留画面，不加笑声。"
+        },
+        {
+          "id": "Actor",
+          "ms": 1900,
+          "mode": "edit"
+        },
+        {
+          "id": "FX",
+          "ms": 3300,
+          "mode": "edit"
+        },
+        {
+          "id": "End",
+          "ms": 2000,
+          "mode": "edit"
+        }
+      ],
+      "cues": [
+        {
+          "at": "Quest",
+          "offset": 0,
+          "ms": 2200,
+          "text": "他的任务只有一个，救人。"
+        }
+      ],
+      "check": "不说低成本三个字，观众在哪一刻发现片场这层笑点？"
+    },
+    "B": {
+      "intent": "从片场切入，观众提前知道穷，看演员如何认真演",
+      "cuts": [
+        {
+          "id": "FX",
+          "ms": 2000,
+          "mode": "edit",
+          "direction": "不修道具。把时长让给对手表演，末尾迅速收住。"
+        },
+        {
+          "id": "Quest",
+          "ms": 1700,
+          "mode": "edit"
+        },
+        {
+          "id": "Actor",
+          "ms": 4600,
+          "mode": "edit"
+        },
+        {
+          "id": "End",
+          "ms": 1700,
+          "mode": "edit"
+        }
+      ],
+      "cues": [
+        {
+          "at": "FX",
+          "offset": 0,
+          "ms": 1900,
+          "text": "道具省了，戏可一点没少。"
+        }
+      ],
+      "check": "若删掉对手的表演，第二版的主要笑点还成立吗？"
+    }
+  }
+}

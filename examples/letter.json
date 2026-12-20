@@ -1,0 +1,18 @@
+{
+  "title":"《逃出大英博物馆》家书揭晓 · 讲解结构实验",
+  "source":"https://zjnews.zjol.com.cn/zjnews/202309/t20230907_26186347.shtml",
+  "note":"报道证实小玉壶替海外文物传递家书。以下时码与旁白为讲解稿试排，不是原片。",
+  "items":[
+    {"id":"F","kind":"fact","text":"讲解末段才让观众知道小玉壶还承担送信任务。","anchors":["末段才"]},
+    {"id":"Opening","kind":"scene","text":"开头关注小玉壶要回家，末段才让观众知道送信任务。"},
+    {"id":"Home","kind":"shot","text":"回国线索，保留旅行动机"},
+    {"id":"Reveal","kind":"shot","text":"家书承接另一层回家愿望","depends":[{"id":"F","fields":["text"]}]},
+    {"id":"End","kind":"scene","text":"把家书作为解说的首次揭晓","depends":[{"id":"Reveal"}]},
+    {"id":"Caption","kind":"subtitle","text":"她还带着别人的牵挂。","start_ms":3200,"end_ms":4900},
+    {"id":"Voice","kind":"audio","text":"送信任务的讲解","start_ms":3200,"end_ms":4900}
+  ],
+  "timeline":[
+    {"shot":"Home","track":"video","start_ms":0,"end_ms":3000},
+    {"shot":"Reveal","track":"video","start_ms":3000,"end_ms":6000}
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "title":"《好一个乖乖女》第49集转折分析 · 讲解稿测试",
+  "source":"https://dj.110visa.com/article/detail/12382446051139729287/index.html",
+  "note":"剧情依据导演访谈。以下是评论旁白与测试时码，非原剧对白、实片镜头或实际片长。",
+  "delivery":{"audio":"dialogue","subtitles":true},
+  "items":[
+    {"id":"F49","kind":"fact","text":"她拿起铁链反抗。","anchors":["铁链"],"approved":true},
+    {"id":"E49","kind":"episode","text":"她不再隐忍，拿起铁链反抗。","depends":[{"id":"F49","fields":["text"]}]},
+    {"id":"S1","kind":"shot","text":"讲解前期克制的原因"},
+    {"id":"S2","kind":"shot","text":"讲解女主的主动行动","depends":[{"id":"F49","fields":["text"]}]},
+    {"id":"D1","kind":"dialogue","text":"她一直在等。"},
+    {"id":"D2","kind":"dialogue","text":"这一次，她自己反抗。","depends":[{"id":"F49","fields":["text"]}]},
+    {"id":"T1","kind":"subtitle","line":"D1","verbatim":true,"text":"她一直在等。","start_ms":100,"end_ms":1900},
+    {"id":"T2","kind":"subtitle","line":"D2","verbatim":true,"text":"这一次，她自己反抗。","start_ms":2200,"end_ms":4700},
+    {"id":"V2","kind":"audio","line":"D2","text":"讲解录音，画外声，无需口型重拍"}
+  ],
+  "timeline":[
+    {"shot":"S1","track":"video","start_ms":0,"end_ms":2000},
+    {"shot":"S2","track":"video","start_ms":2000,"end_ms":5000},
+    {"shot":"S1","track":"audio-dialogue","line":"D1","start_ms":100,"end_ms":1900},
+    {"shot":"S2","track":"audio-dialogue","line":"D2","start_ms":2200,"end_ms":4700}
+  ]
+}

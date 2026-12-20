@@ -1,0 +1,100 @@
+{
+  "title": "《好一个乖乖女》女主的选择",
+  "source": "https://dj.110visa.com/article/detail/12382446051139729287/index.html",
+  "style": [
+    "依据导演谈第49集。只重排讲解视角，不改变剧情时间顺序。"
+  ],
+  "duration_ms": 10000,
+  "required": [
+    "Hide",
+    "Risk",
+    "Act",
+    "Self"
+  ],
+  "pool": {
+    "Hide": {
+      "text": "前期克制与隐藏"
+    },
+    "Risk": {
+      "text": "此前的顾虑解除"
+    },
+    "Act": {
+      "text": "她拿起铁链反抗"
+    },
+    "Self": {
+      "text": "从借助别人转为亲自行动"
+    }
+  },
+  "takes": {
+    "A": {
+      "intent": "按因果铺垫，克制处理",
+      "cuts": [
+        {
+          "id": "Hide",
+          "ms": 3100,
+          "mode": "edit"
+        },
+        {
+          "id": "Risk",
+          "ms": 2600,
+          "mode": "edit",
+          "direction": "解释留在选择之前，到了行动起点停旁白。"
+        },
+        {
+          "id": "Act",
+          "ms": 2900,
+          "mode": "edit"
+        },
+        {
+          "id": "Self",
+          "ms": 1400,
+          "mode": "edit"
+        }
+      ],
+      "cues": [
+        {
+          "at": "Risk",
+          "offset": 100,
+          "ms": 2000,
+          "text": "她终于可以不再藏了。"
+        }
+      ],
+      "check": "观众能否说清她之前为何忍、为什么现在可以出手？"
+    },
+    "B": {
+      "intent": "先亮行动，用回看解释主动权",
+      "cuts": [
+        {
+          "id": "Act",
+          "ms": 2300,
+          "mode": "edit",
+          "direction": "开头给动作起点，不给外援抢先。回看前期明确标过去，结尾回到谁做主。"
+        },
+        {
+          "id": "Hide",
+          "ms": 1900,
+          "mode": "edit"
+        },
+        {
+          "id": "Risk",
+          "ms": 1800,
+          "mode": "edit"
+        },
+        {
+          "id": "Self",
+          "ms": 4000,
+          "mode": "edit"
+        }
+      ],
+      "cues": [
+        {
+          "at": "Act",
+          "offset": 0,
+          "ms": 1900,
+          "text": "这一回，做决定的是谁？"
+        }
+      ],
+      "check": "静音看开头，能不能辨认谁主动开始行动？"
+    }
+  }
+}

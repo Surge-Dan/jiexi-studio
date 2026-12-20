@@ -1,0 +1,100 @@
+{
+  "title": "《逃出大英博物馆》送信",
+  "source": "https://zjnews.zjol.com.cn/zjnews/202309/t20230907_26186347.shtml",
+  "style": [
+    "家书属于海外文物，讲解不编造信的原话。"
+  ],
+  "duration_ms": 10000,
+  "required": [
+    "Home",
+    "Help",
+    "Letter",
+    "Case"
+  ],
+  "pool": {
+    "Home": {
+      "text": "小玉壶想回国"
+    },
+    "Help": {
+      "text": "记者帮助她回国"
+    },
+    "Letter": {
+      "text": "她替海外文物带来家书"
+    },
+    "Case": {
+      "text": "河南博物馆展柜"
+    }
+  },
+  "takes": {
+    "A": {
+      "intent": "开头说出任务，结尾落在谁没能回来",
+      "cuts": [
+        {
+          "id": "Letter",
+          "ms": 2500,
+          "mode": "edit"
+        },
+        {
+          "id": "Home",
+          "ms": 2000,
+          "mode": "edit"
+        },
+        {
+          "id": "Help",
+          "ms": 1500,
+          "mode": "edit"
+        },
+        {
+          "id": "Case",
+          "ms": 4000,
+          "mode": "edit",
+          "direction": "问句结束后只留展柜和现场声，最后1.2秒不再复述送信。"
+        }
+      ],
+      "cues": [
+        {
+          "at": "Case",
+          "offset": 0,
+          "ms": 2800,
+          "text": "她回来了，写信的那些呢？"
+        }
+      ],
+      "check": "首看者能否说出写信者和带信者的区别？"
+    },
+    "B": {
+      "intent": "最后才知道她为什么还要去展柜",
+      "cuts": [
+        {
+          "id": "Home",
+          "ms": 2500,
+          "mode": "edit"
+        },
+        {
+          "id": "Help",
+          "ms": 2000,
+          "mode": "edit"
+        },
+        {
+          "id": "Case",
+          "ms": 2500,
+          "mode": "edit"
+        },
+        {
+          "id": "Letter",
+          "ms": 3000,
+          "mode": "edit",
+          "direction": "揭晓前避开信纸可读区域，展柜前先停声。"
+        }
+      ],
+      "cues": [
+        {
+          "at": "Letter",
+          "offset": 0,
+          "ms": 2700,
+          "text": "她还替别人，带了一封家书。"
+        }
+      ],
+      "check": "前七秒标题、声音、字幕有没有暴露任务？"
+    }
+  }
+}

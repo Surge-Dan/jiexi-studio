@@ -1,0 +1,101 @@
+{
+  "title": "《一梦枕星河》苏扇与古城",
+  "source": "https://jsgd.jiangsu.gov.cn/art/2025/2/18/art_91545_11494784.html",
+  "style": [
+    "苏扇修复和古城信息采集是两条事业线，不虚构两人因果。"
+  ],
+  "duration_ms": 10000,
+  "required": [
+    "Fan",
+    "Shop",
+    "Survey",
+    "City"
+  ],
+  "pool": {
+    "Fan": {
+      "text": "朱依然修复桐叶扇"
+    },
+    "Shop": {
+      "text": "重振枕星河扇坊"
+    },
+    "Survey": {
+      "text": "沈枫团队采集古城保护信息"
+    },
+    "City": {
+      "text": "推进数字孪生城市建设"
+    }
+  },
+  "takes": {
+    "A": {
+      "intent": "非遗人物短片，只给一次运动预算",
+      "cuts": [
+        {
+          "id": "City",
+          "ms": 1500,
+          "mode": "still"
+        },
+        {
+          "id": "Survey",
+          "ms": 1500,
+          "mode": "still"
+        },
+        {
+          "id": "Fan",
+          "ms": 5000,
+          "mode": "generate",
+          "direction": "把唯一动态留给手和扇子的相对运动。固定近景，以原图为准，不臆造具体修复工艺。",
+          "prompt": "苏扇修复工作台，近景固定，手缓慢调整一把扇子的朝向，扇面始终可见，镜头停在纹理清晰处。"
+        },
+        {
+          "id": "Shop",
+          "ms": 2000,
+          "mode": "still"
+        }
+      ],
+      "cues": [
+        {
+          "at": "Fan",
+          "offset": 1000,
+          "ms": 2600,
+          "text": "一把扇子，牵着一家扇坊。"
+        }
+      ],
+      "check": "去掉城市线讲解后，还能看懂她做的事和扇坊的关系吗？"
+    },
+    "B": {
+      "intent": "让两种保护方法形成对照，零新增生成",
+      "cuts": [
+        {
+          "id": "Fan",
+          "ms": 2500,
+          "mode": "still"
+        },
+        {
+          "id": "Survey",
+          "ms": 2500,
+          "mode": "still",
+          "direction": "静帧交替，扇面纹理接城市采集资料，声音先于画面进入。"
+        },
+        {
+          "id": "Shop",
+          "ms": 2000,
+          "mode": "still"
+        },
+        {
+          "id": "City",
+          "ms": 3000,
+          "mode": "still"
+        }
+      ],
+      "cues": [
+        {
+          "at": "Survey",
+          "offset": -400,
+          "ms": 3200,
+          "text": "一边修扇，一边替古城留下记录。"
+        }
+      ],
+      "check": "能否分清两人的工作，又不误解为修扇靠数字技术？"
+    }
+  }
+}

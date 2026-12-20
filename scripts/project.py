@@ -17,6 +17,7 @@ from copy import deepcopy
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from media import check_clip
+from revision import check_links, check_verbatim, check_coverage, review_tasks
 
 KINDS = {"episode", "scene", "fact", "character", "asset", "shot", "dialogue",
          "subtitle", "audio", "candidate", "edit", "job", "issue"}
@@ -126,23 +127,53 @@ def validate(data):
         intervals.sort()
         if any(left[1] > right[0] for left, right in zip(intervals, intervals[1:])):
             raise ValueError(f"overlapping timeline rows: {track}")
+    check_links(data, items)
     return items
 
 
 def save(path, data, expected):
     validate(data)
-    snapshot = encode(data)
+    data = deepcopy(data)
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("CREATE TABLE IF NOT EXISTS revisions (version INTEGER PRIMARY KEY, snapshot TEXT NOT NULL)")
         current = db.execute("SELECT COALESCE(MAX(version), 0) FROM revisions").fetchone()[0]
         if expected != current:
             raise ValueError(f"version changed: expected {expected}, found {current}")
-        db.execute("INSERT INTO revisions VALUES (?, ?)", (current + 1, snapshot))
+        if current and "delivery" in data:
+            previous = json.loads(db.execute("SELECT snapshot FROM revisions WHERE version=?", (current,)).fetchone()[0])
+            old = validate(previous)
+            for item in data["items"]:
+                prior = old.get(item["id"])
+                if prior and item.get("approved") and {**prior, "approved": True} != item:
+                    item["approved"] = False
+        db.execute("INSERT INTO revisions VALUES (?, ?)", (current + 1, encode(data)))
     return current + 1
 
 
-def confirm(path, expected):
+def review(path):
+    latest = read(path)
+    try:
+        base = read(path, confirmed=True)
+    except ValueError as exc:
+        if str(exc) != "no confirmed version":
+            raise
+        base = {"version": 0, "project": {"title": "initial", "items": []}}
+    diff = impact(base["project"], latest["project"])
+    payload = encode([base["version"], latest, diff["review"]]).encode()
+    return {"base": base["version"], "version": latest["version"], "tasks": diff["review"],
+            "token": hashlib.sha256(payload).hexdigest()[:20]}
+
+
+def decisions(path, version):
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='review_log'").fetchone():
+            return {}
+        row = db.execute("SELECT detail FROM review_log WHERE version=?", (version,)).fetchone()
+        return json.loads(row[0]) if row else {}
+
+
+def confirm(path, expected, reviewed=None, choices=None):
     if not Path(path).is_file():
         raise ValueError(f"project database missing: {path}")
     with closing(sqlite3.connect(path)) as db, db:
@@ -150,6 +181,26 @@ def confirm(path, expected):
         current = db.execute("SELECT MAX(version) FROM revisions").fetchone()[0]
         if current is None or expected != current:
             raise ValueError(f"version changed: expected {expected}, found {current}")
+        data = json.loads(db.execute("SELECT snapshot FROM revisions WHERE version=?", (current,)).fetchone()[0])
+        if "delivery" in data or choices is not None or reviewed is not None:
+            checked = review(path)
+            if checked["tasks"] and reviewed != checked["token"]:
+                raise ValueError("pending revision tasks: run review before confirming")
+            spec = data.get("delivery", {})
+            ids = {task["id"] for task in checked["tasks"]}
+            if choices is not None or (spec.get("item_review", False) and ids):
+                if not isinstance(choices, dict) or set(choices) != ids:
+                    raise ValueError("record a decision for each task: " + ", ".join(sorted(ids)))
+                for key, choice in choices.items():
+                    if (not isinstance(choice, dict) or choice.get("action") not in ("fixed", "keep")
+                            or not isinstance(choice.get("why"), str) or not choice["why"].strip()):
+                        raise ValueError(f"unresolved review: {key}")
+            check_verbatim(validate(data))
+            if spec.get("subtitles") is True:
+                subtitles(data)
+            db.execute("CREATE TABLE IF NOT EXISTS review_log (version INTEGER PRIMARY KEY, detail TEXT NOT NULL)")
+            db.execute("INSERT OR IGNORE INTO review_log VALUES (?, ?)",
+                       (current, encode({**checked, "decisions": choices or {}})))
         db.execute("CREATE TABLE IF NOT EXISTS confirmation (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)")
         db.execute("INSERT OR REPLACE INTO confirmation VALUES (1, ?)", (current,))
     return current
@@ -201,6 +252,8 @@ def impact(before, after):
         for key, item in items.items():
             for edge in item.get("depends", []):
                 edges[edge["id"]].append((key, edge.get("fields")))
+            for fact in item.get("facts", []):
+                edges[fact].append((key, None))
     queue = deque((key, fields) for key, fields in changes.items())
     queue.extend((key, None) for key in timeline)
     propagated = {}
@@ -210,7 +263,7 @@ def impact(before, after):
             if child not in propagated and (fields is None or picks is None or set(picks).intersection(fields)):
                 propagated[child] = key
                 queue.append((child, None))
-    return {
+    result = {
         "project_fields": sorted(k for k in before.keys() | after.keys()
                                  if k not in {"items", "timeline"}
                                  and (k not in before or k not in after or before[k] != after[k])),
@@ -220,6 +273,10 @@ def impact(before, after):
                      if key in new and key not in changes],
         "unaffected": sorted(new.keys() - changes.keys() - propagated.keys() - set(timeline)),
     }
+    result["review"] = review_tasks(before, after, result)
+    flagged = {r["id"] for r in result["review"]}
+    result["unaffected"] = [key for key in result["unaffected"] if key not in flagged]
+    return result
 
 
 def digest(path):
@@ -305,11 +362,14 @@ def handoff(data, base, ffmpeg=None):
     groups = defaultdict(list)
     for item in items.values():
         groups[item["kind"]].append(item)
-    return {"title": data["title"], "timeline": clips, "items_by_kind": dict(groups)}
+    return {"title": data["title"], "timeline": clips, "items_by_kind": dict(groups),
+            "context": {k: v for k, v in data.items() if k not in ("title", "items", "timeline")}}
 
 
 def subtitles(data):
-    validate(data)
+    items = validate(data)
+    check_verbatim(items)
+    check_coverage(data, items)
     duration = max((row["end_ms"] for row in data.get("timeline", [])), default=0)
     cues = []
     for item in data["items"]:
@@ -363,6 +423,12 @@ def main():
     approve = sub.add_parser("confirm")
     approve.add_argument("db", type=Path)
     approve.add_argument("--expected", type=int, required=True)
+    approve.add_argument("--reviewed")
+    approve.add_argument("--decisions", type=Path)
+    resume = sub.add_parser("resume")
+    resume.add_argument("db", type=Path)
+    resume.add_argument("--version", type=int)
+    sub.add_parser("review").add_argument("db", type=Path)
     show = sub.add_parser("show")
     show.add_argument("db", type=Path)
     selection = show.add_mutually_exclusive_group()
@@ -388,8 +454,16 @@ def main():
             result = impact(load(args.before), load(args.after))
         elif args.action == "save":
             result = {"version": save(args.db, load(args.project), args.expected)}
+        elif args.action == "review":
+            result = review(args.db)
+        elif args.action == "resume":
+            base = read(args.db, args.version, confirmed=args.version is None)
+            result = {**base, "latest": read(args.db)["version"],
+                      "selection": "confirmed" if args.version is None else "historical",
+                      "review": decisions(args.db, base["version"])}
         elif args.action == "confirm":
-            result = {"confirmed_version": confirm(args.db, args.expected)}
+            result = {"confirmed_version": confirm(args.db, args.expected, args.reviewed,
+                      load(args.decisions) if args.decisions else None)}
         else:
             result = read(args.db, args.version, confirmed=args.confirmed)
             if args.output:
