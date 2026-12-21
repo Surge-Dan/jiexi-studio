@@ -1,0 +1,48 @@
+{
+  "title": "执笔·未落印",
+  "author": "试写甲",
+  "samples": [
+    {
+      "source": "另写样稿·廊下",
+      "status": "accepted",
+      "text": "雨打在空凳上。\n苏云绮：大人，等谁？\n陆淮：你走了，我就撤灯。\n苏云绮：灯油谁出？\n她把凳子挪进檐下。\n陆淮：账记在我名下。"
+    },
+    {
+      "source": "另写样稿·裁衣",
+      "status": "accepted",
+      "text": "苏云绮：大人，短多少？\n陆淮：两寸。够你翻墙。\n苏云绮：那就再短一寸。\n她将余布塞回他袖里。\n陆淮：布归你。剪子留下。"
+    },
+    {
+      "source": "未采用样稿",
+      "status": "rejected",
+      "text": "苏云绮：天命无情，我必向苍天讨个公道！"
+    }
+  ],
+  "choices": [
+    {
+      "who": "苏云绮",
+      "rule": "借眼前小事反问，藏住真正请求",
+      "decision": "keep",
+      "source": "样稿批注"
+    },
+    {
+      "who": "陆淮",
+      "rule": "陈述具体条件，少解释情绪",
+      "decision": "keep",
+      "source": "样稿批注"
+    },
+    {
+      "who": "苏云绮",
+      "rule": "借眼前小事反问，藏住真正请求",
+      "decision": "avoid",
+      "source": "第六集主动摊牌",
+      "episode": 6
+    },
+    {
+      "who": "全剧",
+      "rule": "不用天命宣言",
+      "decision": "keep",
+      "source": "退稿意见"
+    }
+  ]
+}

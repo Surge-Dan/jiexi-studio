@@ -128,10 +128,13 @@ def validate(data):
         if any(left[1] > right[0] for left, right in zip(intervals, intervals[1:])):
             raise ValueError(f"overlapping timeline rows: {track}")
     check_links(data, items)
+    if "serial" in data:
+        from series_memory import validate_serial
+        validate_serial(data, items)
     return items
 
 
-def save(path, data, expected):
+def save(path, data, expected, *, confirmed_base=None):
     validate(data)
     data = deepcopy(data)
     with closing(sqlite3.connect(path)) as db, db:
@@ -140,6 +143,12 @@ def save(path, data, expected):
         current = db.execute("SELECT COALESCE(MAX(version), 0) FROM revisions").fetchone()[0]
         if expected != current:
             raise ValueError(f"version changed: expected {expected}, found {current}")
+        if confirmed_base is not None:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='confirmation'").fetchone():
+                raise ValueError("missing confirmed base")
+            base = db.execute("SELECT version FROM confirmation WHERE id=1").fetchone()
+            if not base or base[0] != confirmed_base:
+                raise ValueError("confirmed version changed")
         if current and "delivery" in data:
             previous = json.loads(db.execute("SELECT snapshot FROM revisions WHERE version=?", (current,)).fetchone()[0])
             old = validate(previous)
@@ -182,6 +191,8 @@ def confirm(path, expected, reviewed=None, choices=None):
         if current is None or expected != current:
             raise ValueError(f"version changed: expected {expected}, found {current}")
         data = json.loads(db.execute("SELECT snapshot FROM revisions WHERE version=?", (current,)).fetchone()[0])
+        if "serial" in data:
+            validate(data)
         if "delivery" in data or choices is not None or reviewed is not None:
             checked = review(path)
             if checked["tasks"] and reviewed != checked["token"]:
