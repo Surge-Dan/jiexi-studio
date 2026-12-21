@@ -12,6 +12,8 @@
 
 ## 项目字段
 
+练习一次局部改稿，可把[柜台原稿](../examples/counter.md)和[改后分镜](../examples/counter-revision.md)分别转成两个新工程，再用下方的`impact`比较。两份示例都没有真实媒体，改的是第三镜台词。核对时应该看到对白、录音、字幕和同一镜头的口型提醒，其他镜头时码保持不变。实际工程已经绑定实片时，直接在工程副本上改，避免丢失路径。
+
 - 项目 JSON 使用 `title` 和 `items`。对象使用稳定的 `id` 和 `kind`。kind 可用 episode、scene、fact、character、asset、shot、dialogue、subtitle、audio、candidate、edit、job、issue。
 - 每个对象可附正文、源位置、模型和计费、`approved` 布尔值及其他必要字段。被确认的决定才标为批准。
 - 子对象 `depends` 为依赖列表。例如 `[{"id":"F02","fields":["text"]}]` 表示读取上游事实的 text。省略 fields 表示依赖该完整对象。实际使用的字幕、镜头、成片和作业都可登记。关联不全时，报告待查范围，项目级字段或时间线变更要单独核对。
