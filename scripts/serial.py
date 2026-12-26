@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 import project
-from series_memory import episode_item, feedback, focus, replay, require, revise
+from series_memory import missing_events, episode_item, feedback, focus, replay, require, revise
 
 
 def append(data, ep):
@@ -12,6 +12,7 @@ def append(data, ep):
     series["episodes"].append(ep)
     try:
         info = replay(series)
+        info["check_events"] = missing_events(ep, series["episodes"])
         item = episode_item(ep)
         data["items"].append(item)
         try:
@@ -32,6 +33,7 @@ def main():
     p.add_argument("input", type=Path, nargs="?")
     p.add_argument("--expected", type=int)
     p.add_argument("--episode", type=int)
+    p.add_argument("--full", action="store_true")
     p.add_argument("--focus", action="append", default=[])
     p.add_argument("--supersede", type=int, help="明确从确认版另起稿，保留旧草稿的历史版本")
     args = p.parse_args()
@@ -51,7 +53,7 @@ def main():
             base = project.read(args.db, confirmed=True)
             data = base["project"]
             if args.action == "next":
-                out = focus(replay(data["serial"], args.episode), args.focus)
+                out = focus(replay(data["serial"], args.episode), args.focus, None if args.full else 4800)
             elif args.action == "revise":
                 out = revise(data["serial"], project.load(args.input))
             else:
@@ -73,6 +75,8 @@ def main():
                         head = args.supersede
                     out["draft"] = project.save(args.db, data, head, confirmed_base=args.expected)
             out["based_on"] = base["version"]
+        if "next_episode" in out and args.action != "next" and not args.full:
+            out = focus(out, args.focus)
         print(project.encode(out))
     except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
         p.error(str(exc))

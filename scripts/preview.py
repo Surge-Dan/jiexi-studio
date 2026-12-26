@@ -15,9 +15,30 @@ WINDOWS_ARGUMENT_BUDGET = 30000
 
 
 def check_source_ranges(data, base, ffmpeg):
+    # Only combine adjacent, frame-aligned ranges of the same video stream.
+    pending = {}
+    verified = set()
     for row in data.get("timeline", []):
-        if row.get("path"):
-            check_clip(row, base, ffmpeg)
+        if not row.get("path"):
+            continue
+        key = (row["path"], row["track"] == "video")
+        start = row.get("source_ms", 0)
+        span = row["end_ms"] - row["start_ms"]
+        signature = (key, start, span)
+        if signature in verified:
+            continue
+        verified.add(signature)
+        prev = pending.get(key)
+        if prev:
+            end = prev.get("source_ms", 0) + prev["end_ms"] - prev["start_ms"]
+            if (key[1] and Path(row["path"]).suffix.lower() not in IMAGES
+                    and prev.get("source_ms", 0) % 40 == 0 and end == start and start % 40 == span % 40 == 0 and span >= 80):
+                prev["end_ms"] += span
+                continue
+            check_clip(prev, base, ffmpeg)
+        pending[key] = dict(row)
+    for row in pending.values():
+        check_clip(row, base, ffmpeg)
 
 
 def build_command(data, base, ffmpeg, target, width, height, *, final=False):
@@ -35,10 +56,14 @@ def build_command(data, base, ffmpeg, target, width, height, *, final=False):
     filters, visual, audio, placeholders = [], [], [], []
     input_count = 0
 
+    hashes = {}
+
     def media(row):
         nonlocal input_count
         file = resolve_clip(row, base)
-        if "sha256" in row and digest(file) != row["sha256"]:
+        if "sha256" in row and file not in hashes:
+            hashes[file] = digest(file)
+        if "sha256" in row and hashes[file] != row["sha256"]:
             raise ValueError(f"media changed: {row['shot']} / {row['track']}")
         options = ["-loop", "1"] if file.suffix.lower() in IMAGES else []
         start = row.get("source_ms", 0)

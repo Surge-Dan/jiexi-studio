@@ -1,0 +1,12 @@
+{
+  "rate":2,
+  "available":["牢窗空镜"],
+  "attempts":[
+    {"setup":"手部特写","used":false,"note":"两手交叠时多指"},
+    {"setup":"手部特写","used":true,"note":"只拍盖章的一只手，印迹另合成"}
+  ],
+  "plans":[
+    {"name":"先看证据","beat":"先见红印，再听她喊疼","consequence":"观众先于陆淮明白异常","shots":[{"reuse":"牢窗空镜"},{"setup":"手部特写","seconds":6}]},
+    {"name":"先看人","beat":"陆淮握紧她的手，纸在前景变红","consequence":"同时交代两人反应，需验证双手表演","shots":[{"setup":"双人同框","seconds":8}]}
+  ]
+}

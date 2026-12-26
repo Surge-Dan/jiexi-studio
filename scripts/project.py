@@ -11,6 +11,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import zlib
 from collections import defaultdict, deque
 from contextlib import closing
 from copy import deepcopy
@@ -134,6 +135,45 @@ def validate(data):
     return items
 
 
+def pack(db, data):
+    """Immutable records shared across versions. A manifest is independently readable."""
+    if "serial" not in data:
+        return encode(data)
+    db.execute("CREATE TABLE IF NOT EXISTS chunks (id INTEGER PRIMARY KEY, digest TEXT UNIQUE, body BLOB)")
+    def refs(rows):
+        ids = []
+        for row in rows:
+            raw = encode(row).encode()
+            key = hashlib.sha256(raw).hexdigest()
+            hit = db.execute("SELECT id FROM chunks WHERE digest=?", (key,)).fetchone()
+            ids.append(hit[0] if hit else db.execute(
+                "INSERT INTO chunks(digest,body) VALUES (?,?)", (key, zlib.compress(raw))).lastrowid)
+        return ids
+    data["items"] = refs(data["items"])
+    series = data["serial"]
+    series["episodes"] = refs(series["episodes"])
+    return zlib.compress(encode(data).encode())
+
+
+def unpack(db, raw):
+    if isinstance(raw, str):
+        return json.loads(raw)
+    data = json.loads(zlib.decompress(raw))
+    ids = data["items"] + data["serial"]["episodes"]
+    records = {}
+    for start in range(0, len(ids), 500):
+        batch = ids[start:start+500]
+        marks = ",".join("?" for _ in batch)
+        for key, body in db.execute(f"SELECT id,body FROM chunks WHERE id IN ({marks})", batch):
+            records[key] = zlib.decompress(body)
+    if set(ids) != records.keys():
+        raise ValueError("missing revision records")
+    data["items"] = [json.loads(records[k]) for k in data["items"]]
+    series = data["serial"]
+    series["episodes"] = [json.loads(records[k]) for k in series["episodes"]]
+    return data
+
+
 def save(path, data, expected, *, confirmed_base=None):
     validate(data)
     data = deepcopy(data)
@@ -150,13 +190,13 @@ def save(path, data, expected, *, confirmed_base=None):
             if not base or base[0] != confirmed_base:
                 raise ValueError("confirmed version changed")
         if current and "delivery" in data:
-            previous = json.loads(db.execute("SELECT snapshot FROM revisions WHERE version=?", (current,)).fetchone()[0])
+            previous = unpack(db, db.execute("SELECT snapshot FROM revisions WHERE version=?", (current,)).fetchone()[0])
             old = validate(previous)
             for item in data["items"]:
                 prior = old.get(item["id"])
                 if prior and item.get("approved") and {**prior, "approved": True} != item:
                     item["approved"] = False
-        db.execute("INSERT INTO revisions VALUES (?, ?)", (current + 1, encode(data)))
+        db.execute("INSERT INTO revisions VALUES (?, ?)", (current + 1, pack(db, data)))
     return current + 1
 
 
@@ -169,6 +209,9 @@ def review(path):
             raise
         base = {"version": 0, "project": {"title": "initial", "items": []}}
     diff = impact(base["project"], latest["project"])
+    if "serial" in latest["project"]:
+        from series_memory import changed_scenes
+        diff["review"].extend(changed_scenes(base["project"].get("serial", {}), latest["project"]["serial"]))
     payload = encode([base["version"], latest, diff["review"]]).encode()
     return {"base": base["version"], "version": latest["version"], "tasks": diff["review"],
             "token": hashlib.sha256(payload).hexdigest()[:20]}
@@ -190,16 +233,23 @@ def confirm(path, expected, reviewed=None, choices=None):
         current = db.execute("SELECT MAX(version) FROM revisions").fetchone()[0]
         if current is None or expected != current:
             raise ValueError(f"version changed: expected {expected}, found {current}")
-        data = json.loads(db.execute("SELECT snapshot FROM revisions WHERE version=?", (current,)).fetchone()[0])
+        data = unpack(db, db.execute("SELECT snapshot FROM revisions WHERE version=?", (current,)).fetchone()[0])
+        prose = False
         if "serial" in data:
             validate(data)
-        if "delivery" in data or choices is not None or reviewed is not None:
+            from series_memory import changed_scenes
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='confirmation'").fetchone():
+                row = db.execute("SELECT snapshot FROM revisions JOIN confirmation USING(version) WHERE confirmation.id=1").fetchone()
+                if row:
+                    old = unpack(db, row[0]).get("serial", {})
+                    prose = any(changed_scenes(old, data["serial"]))
+        if prose or "delivery" in data or choices is not None or reviewed is not None:
             checked = review(path)
             if checked["tasks"] and reviewed != checked["token"]:
                 raise ValueError("pending revision tasks: run review before confirming")
             spec = data.get("delivery", {})
             ids = {task["id"] for task in checked["tasks"]}
-            if choices is not None or (spec.get("item_review", False) and ids):
+            if prose or choices is not None or (spec.get("item_review", False) and ids):
                 if not isinstance(choices, dict) or set(choices) != ids:
                     raise ValueError("record a decision for each task: " + ", ".join(sorted(ids)))
                 for key, choice in choices.items():
@@ -234,9 +284,9 @@ def read(path, version=None, *, confirmed=False):
             row = db.execute("SELECT * FROM revisions ORDER BY version DESC LIMIT 1").fetchone()
         else:
             row = db.execute("SELECT * FROM revisions WHERE version = ?", (version,)).fetchone()
-    if not row:
-        raise ValueError("version not found")
-    return {"version": row[0], "project": json.loads(row[1])}
+        if not row:
+            raise ValueError("version not found")
+        return {"version": row[0], "project": unpack(db, row[1])}
 
 
 def impact(before, after):

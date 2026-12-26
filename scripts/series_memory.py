@@ -1,6 +1,8 @@
 """Replay structured writing decisions without model calls or external storage."""
 from collections import Counter, defaultdict
 import re
+import json
+from difflib import SequenceMatcher
 from statistics import median
 
 
@@ -16,9 +18,9 @@ def words(value):
 def lines(text):
     out = defaultdict(list)
     for row in text.splitlines():
-        match = re.fullmatch(r"([^：:\s]{1,16})[：:]\s*(.+)", row.strip())
+        match = re.fullmatch(r"([^：:\s]{1,16}(?:[（(][^）)]*[）)])?)[：:]\s*(.+)", row.strip())
         if match:
-            out[match[1]].append(match[2].strip(' “ ”「」'))
+            out[re.sub(r"[（(][^）)]*[）)]$", "", match[1])].append(match[2].strip(' “ ”「」'))
     return out
 
 
@@ -49,7 +51,16 @@ def profile(samples):
                          for m in [re.match(r"^(.{1,5})[，,]", s)] if m)
         result[name] = dict(**stats(rows), openings=[s for s, n in starts.most_common(3) if n >= 2],
                             example=rows[0])
-    return {"voices": result, "action": stats(actions) if actions else None,
+    edits = []
+    for sample in samples:
+        if sample["status"] != "accepted" or "original" not in sample:
+            continue
+        require(words(sample["original"]) and words(sample.get("why")), "改稿样本需要原句和采用理由")
+        old, new = sample["original"], sample["text"]
+        who = list(lines(old)) or list(lines(new))
+        edits.append(dict(source=sample["source"], who=who, original=old, adopted=new,
+                          why=sample["why"], dialogue_to_action=bool(lines(old) and not lines(new))))
+    return {"edits": edits, "voices": result, "action": stats(actions) if actions else None,
             "action_example": actions[0] if actions else None}
 
 
@@ -82,6 +93,11 @@ def drift(text, model, exceptions=()):
             flags.append(f'{who}发言长度中位数 {now["median"]}，样本 {ref["median"]}')
         if now["count"] >= 2 and abs(now["questions"] - ref["questions"]) >= .6:
             flags.append(f"{who}问句比例变化较大")
+    for edit in model.get("edits", []):
+        if edit["adopted"].strip() in text:
+            continue
+        if edit["original"].strip() in text:
+            flags.append(f'重现改前写法「{edit["source"]}」：{edit["why"]}')
     return flags
 
 
@@ -165,6 +181,63 @@ def replay(series, until=None, *, audit=False):
                 conflicts=errors)
 
 
+def prose_delta(old, new, episodes):
+    """Evidence for review only. No inferred event becomes canon automatically."""
+    a, b = old["text"].splitlines(), new["text"].splitlines()
+    changes = []
+    for op, i, j, k, m in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op != "equal":
+            changes.extend(("删", line) for line in a[i:j])
+            changes.extend(("增", line) for line in b[k:m])
+    facts = {}
+    for ep in episodes:
+        for field in ("before", "uses", "pay", "set", "learn", "plant"):
+            for key in ep.get(field, []):
+                term = re.sub(r"(状态|位置|去向|归属)$", "", key.split("@")[-1])
+                if term and (ep["episode"] <= new["episode"] or field in ("before","uses","pay")):
+                    facts.setdefault(term, set())
+                    if ep["episode"] > new["episode"]:
+                        facts[term].add(ep["episode"])
+    findings = []
+    for op, line in changes:
+        if not re.search("丢弃|毁|烧|撕|碎|死|杀|丢|递给|交给|藏|换|偷|还给|告知|听见|看见|得知|知道|认出|交出|送走|解开", line):
+            continue
+        keys = [t for t in facts if t in line]
+        targets = sorted({i for t in keys for i in facts[t]})
+        verify = sorted({ep["episode"] for ep in episodes[new["episode"]:]
+                         for key in ep.get("before", {})
+                         if key.endswith("状态") and key[:-2] in keys})
+        findings.append(dict(change=op, evidence=line, facts=keys, episodes=targets,
+                             check_state=verify))
+    return findings
+
+
+def missing_events(ep, episodes):
+    # Only intervene for an established object and an unrecorded destructive action.
+    if not re.search("烧毁|撕碎|砸碎|销毁|烧掉|丢弃|焚毁", ep["text"]):
+        return []
+    previous = {key for prior in episodes[:ep["episode"]-1] for key in prior.get("set", {})}
+    missing = {re.sub(r"(状态|位置|去向|归属)$", "", key) for key in previous - ep.get("set", {}).keys()}
+    return [row for row in prose_delta({"text":""}, ep, episodes)
+            if re.search("烧毁|撕碎|砸碎|销毁|烧掉|丢弃|焚毁", row["evidence"])
+            and missing.intersection(row["facts"]) and not lines(row["evidence"])]
+
+
+def changed_scenes(before, after):
+    for ep in after["episodes"][len(before.get("episodes", [])):]:
+        evidence = missing_events(ep, after["episodes"])
+        if evidence:
+            yield dict(id="Prose."+str(ep["episode"]), evidence=evidence,
+                       action="核对新一集是否漏记道具变化")
+    for old, new in zip(before.get("episodes", []), after["episodes"]):
+        if old["text"] == new["text"]:
+            continue
+        evidence = prose_delta(old, new, after["episodes"])
+        if evidence:
+            yield dict(id="Prose."+str(new["episode"]), evidence=evidence,
+                       action="核对正文与状态、知情及后续用法，注明实改或保留理由")
+
+
 def revise(series, replacement):
     """Preview an earlier rewrite, including downstream conflicts, without writing."""
     index = replacement["episode"]
@@ -179,7 +252,15 @@ def revise(series, replacement):
     for ep in episodes[index:]:
         if affected.intersection(ep.get("causes", [])):
             affected.add(ep["episode"])
-    return dict(changed=changed, check_prose="text" in changed, check_causes=sorted(affected - {index}),
+    evidence = prose_delta(old, replacement, episodes) if "text" in changed else []
+    affected.update(i for row in evidence for i in row["episodes"])
+    edits = []
+    if "text" in changed:
+        a, b = old["text"].splitlines(), replacement["text"].splitlines()
+        for op, i, j, k, m in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+            if op == "replace":
+                edits.append(dict(episode=index, original="\n".join(a[i:j]), text="\n".join(b[k:m])))
+    return dict(edit_candidates=edits, evidence=evidence, changed=changed, check_prose="text" in changed, check_causes=sorted(affected - {index}),
                 conflicts=result["conflicts"], warnings=result["warnings"])
 
 
@@ -187,8 +268,8 @@ def feedback(data, update):
     series = data["serial"]
     require(update["author"] == series["author"] and data["title"] == update["title"],
             "作者或作品不符")
-    require(update.get("samples") or update.get("choices"), "没有反馈")
-    require(set(update) <= {"title", "author", "samples", "choices"}, "反馈字段错误")
+    require(update.get("samples") or update.get("choices") or update.get("edits"), "没有反馈")
+    require(set(update) <= {"title", "author", "samples", "choices", "edits"}, "反馈字段错误")
     edited = dict(series)
     for key in ("samples", "choices"):
         edited[key] = list(series.get(key, []))
@@ -196,6 +277,12 @@ def feedback(data, update):
             if key == "samples":
                 edited[key] = [s for s in edited[key] if s["source"] != addition["source"]]
             edited[key].append(addition)
+    for edit in update.get("edits", []):
+        n = edit["episode"]
+        require(type(n) is int and 1 <= n <= len(series["episodes"]), "改稿样本缺对应集")
+        require(words(edit["text"]) and edit["text"] in series["episodes"][n-1]["text"], "采用稿须来自确认版")
+        require(words(edit["original"]) and edit["original"] != edit["text"] and words(edit["why"]), "缺少修改对照")
+        edited["samples"].append(dict(edit, status="accepted"))
     result = replay(edited)
     data["serial"] = edited
     return result
@@ -206,17 +293,56 @@ def episode_item(ep):
                 depends=[{"id": f"Serial{c}"} for c in ep.get("causes", [])])
 
 
-def focus(info, terms):
+def focus(info, terms, budget=4800):
     """Narrow retrieval, never narrow the history used for validation."""
-    if not terms:
+    if budget is None and not terms:
         return info
     out = dict(info)
     out["omitted"] = {}
     for field in ("known", "paid", "state", "open"):
         out[field] = {key: value for key, value in info[field].items()
-                      if (field == "open" and key in info["due"])
-                      or any(s in key or s in str(value) for s in terms)}
+                      if (field == "open" and value["due"] <= info["next_episode"]+2)
+                      or not terms or any(s in key or s in str(value) for s in terms)}
         out["omitted"][field] = len(info[field]) - len(out[field])
+    if budget is None:
+        return out
+    def size():
+        return len(json.dumps(out, ensure_ascii=False, indent=2))
+    if info["style"].get("edits") and terms:
+        def relevance(e):
+            return (any(t in e["who"] for t in terms),
+                    any(t in e["why"] or t in e["adopted"] for t in terms))
+        out["style"] = dict(info["style"], edits=sorted(info["style"]["edits"], key=relevance, reverse=True))
+    if size() <= budget:
+        return out
+    # Keep current obligations and conflicts even when the soft limit is exceeded.
+    pools = {}
+    for field in ("known", "paid", "state", "open"):
+        pools[field] = list(out[field].items())
+        out[field] = {k:v for k,v in pools[field] if field=="open" and v["due"] <= info["next_episode"]+2}
+    model = dict(out["style"])
+    edits = model.get("edits", [])
+    model["edits"] = edits[:3] if terms else edits[-3:]
+    out["style"] = model
+    out["older_warnings"] = max(0, len(info["warnings"])-5)
+    out["warnings"] = info["warnings"][-5:]
+    left = budget-size()-64
+    for field, rows in pools.items():
+        def rank(pair):
+            key, val = pair
+            age = val[0] if isinstance(val, list) else val["episode"]
+            return (key in terms or key.split("@")[-1] in terms, age)
+        pools[field] = sorted(rows, key=rank)
+    while any(pools.values()) and left > 0:
+        for field, rows in pools.items():
+            if not rows:
+                continue
+            key, val = rows.pop()
+            cost = len(json.dumps({key:val}, ensure_ascii=False, indent=2))+20
+            if key not in out[field] and cost <= left:
+                out[field][key] = val
+                left -= cost
+    out["omitted"] = {k:len(info[k])-len(out[k]) for k in pools}
     return out
 
 

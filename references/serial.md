@@ -22,3 +22,15 @@
 统计的是每行发言去标点后的长度中位数、问句比例和重复开头。不要将人物都拧成相同句长。样本不足三句不报语气偏移。只依据样本约束选择，不把助手生成的正文自动回灌成作者样本。
 
 改前文先用`python scripts/serial.py revise show.sqlite replacement.json`预演。传完整替换集。conflicts列出状态等硬矛盾，check_causes表示需要重读的因果下游。只修改文字也得确认有无语义变化。通过后可用`replace show.sqlite replacement.json --expected 版本号`保存草稿。多个集要同时修时在副本中同步修改serial.episodes和对应Serial编号的items，再校验保存。检查无法理解未登记的剧情、角色谎言或隐喻，交付前再读接缝。
+
+## 接着写与修改确认稿
+
+助手用`python scripts/route.py --db show.sqlite 接着写`按确认版定位。next默认约4800字符，保留冲突、到期及未来两集的伏笔，必要时会超出。omitted非零时，用具体物件或事实名再查。用`next show.sqlite --full`不带筛选可取全量。近期伏笔可能和当前角色无关，不能据此让角色提前知情。
+
+check返回check_events时，把新增物件变化和原句核对。revise给出增删证据、涉及的后集和直接依赖状态的check_state。再读前后场，尤其核对代词、否定、谎话、画外声和被删掉的承诺。助手把实际变化写回set、learn等字段后重跑。程序只识别部分动作及同名事实，空结果不代表正文无误。
+
+有正文复核项时，先用`python scripts/project.py review show.sqlite`，按任务id逐一记下action（fixed或keep）及why。确认时带该次--reviewed令牌和--decisions决定文件。不要把“待核实”标成已解决。新版本能读取旧库，旧程序不能读新连载快照，升级前保留副本。
+
+## 从作者改稿中学习
+
+revise的edit_candidates只是候选。作者明确选定长期偏好且修改稿已经确认后，将选中的一对放进feedback的edits数组，补唯一source和作者认可的why。比如原句“陆淮：我很担心。”改成“他悄悄往她手里塞了个暖炉。”，why写“陆淮担心时先替人办事”。反馈会核对采用句属于对应集。用同source的rejected样本可撤销。style.edits保留人物、两稿与理由，逐场找相似情境试写，再读台词是否合乎人物当下的处境。程序能提示旧句复现，不能判定近义改写或自动推断动机。
