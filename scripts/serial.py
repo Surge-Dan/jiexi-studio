@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 import project
+import story_choices
 from series_memory import missing_events, episode_item, feedback, focus, replay, require, revise
 
 
@@ -12,6 +13,8 @@ def append(data, ep):
     series["episodes"].append(ep)
     try:
         info = replay(series)
+        if "beats" in ep:
+            info["cut_review"] = story_choices.review_cut(series["episodes"], ep["episode"])
         info["check_events"] = missing_events(ep, series["episodes"])
         item = episode_item(ep)
         data["items"].append(item)
@@ -28,11 +31,12 @@ def append(data, ep):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=["init", "next", "draft", "check", "revise", "feedback", "replace"])
+    p.add_argument("action", choices=["init", "next", "compare", "draft", "check", "revise", "feedback", "replace"])
     p.add_argument("db", type=Path)
     p.add_argument("input", type=Path, nargs="?")
     p.add_argument("--expected", type=int)
     p.add_argument("--episode", type=int)
+    p.add_argument("--cast", action="append", default=[])
     p.add_argument("--full", action="store_true")
     p.add_argument("--focus", action="append", default=[])
     p.add_argument("--supersede", type=int, help="明确从确认版另起稿，保留旧草稿的历史版本")
@@ -46,14 +50,17 @@ def main():
             book = project.load(args.input)
             require(not args.db.exists(), "请使用新的系列库")
             data = dict(title=book["title"], items=[], serial=dict(author=book["author"],
-                        samples=book["samples"], choices=book.get("choices", []), episodes=[]))
+                        decisions=book.get("decisions", []), samples=book["samples"], choices=book.get("choices", []), episodes=[]))
             out = replay(data["serial"])
             out["draft"] = project.save(args.db, data, 0)
         else:
             base = project.read(args.db, confirmed=True)
             data = base["project"]
             if args.action == "next":
-                out = focus(replay(data["serial"], args.episode), args.focus, None if args.full else 4800)
+                out = focus(replay(data["serial"], args.episode, cast=args.cast), args.focus, None if args.full else 4800)
+            elif args.action == "compare":
+                context = replay(data["serial"], cast=args.cast)["story"]
+                out = dict(context=context, options=story_choices.compare(context, project.load(args.input)))
             elif args.action == "revise":
                 out = revise(data["serial"], project.load(args.input))
             else:

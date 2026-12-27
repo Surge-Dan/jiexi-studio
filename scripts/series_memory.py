@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 import re
 import json
+import story_choices
 from difflib import SequenceMatcher
 from statistics import median
 
@@ -107,7 +108,7 @@ def action_cues(text):
             re.search("撕|毁|烧|碎|落地|交给|递给|藏进|收回|折|断|封|解开|锁|换掉|还给", s)][-5:]
 
 
-def replay(series, until=None, *, audit=False):
+def replay(series, until=None, *, audit=False, cast=()):
     require(words(series["author"]), "缺少作者标识")
     model = profile(series["samples"])
     episodes = series["episodes"]
@@ -118,7 +119,7 @@ def replay(series, until=None, *, audit=False):
     for i, ep in enumerate(episodes[:n-1], 1):
         require(type(ep["episode"]) is int and ep["episode"] == i and words(ep["summary"])
                 and words(ep["text"]), f"E{i} 缺集、缺摘要或正文")
-        require(set(ep) <= {"episode","summary","text","before","set","uses","learn","plant","pay","causes"},
+        require(set(ep) <= {"episode","summary","text","before","set","uses","learn","plant","pay","causes","beats"},
                 f"E{i} 未识别字段")
         for key in ("before", "set", "learn", "plant", "pay"):
             obj = ep.get(key, {})
@@ -173,7 +174,7 @@ def replay(series, until=None, *, audit=False):
             warnings.append(f"{k} 已过预计兑现集")
     if not audit:
         require(not errors, "；".join(errors))
-    return dict(next_episode=n, author=series["author"], style=model, choices=guidance(series, n),
+    return dict(story=story_choices.brief(series, episodes[:n-1], cast), next_episode=n, author=series["author"], style=model, choices=guidance(series, n),
                 last_beats=episodes[n-2]["text"].strip().splitlines()[-5:] if n > 1 else [],
                 check_props=action_cues(episodes[n-2]["text"]) if n > 1 else [],
                 state=state, known=known, open=clues, due=due, paid=paid,
@@ -260,7 +261,10 @@ def revise(series, replacement):
         for op, i, j, k, m in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
             if op == "replace":
                 edits.append(dict(episode=index, original="\n".join(a[i:j]), text="\n".join(b[k:m])))
-    return dict(edit_candidates=edits, evidence=evidence, changed=changed, check_prose="text" in changed, check_causes=sorted(affected - {index}),
+    return dict(cut_review=story_choices.review_cut(episodes, index),
+                story=result["story"], decision_candidates=story_choices.candidates(old, replacement),
+                edit_candidates=edits, evidence=evidence, changed=changed, check_prose="text" in changed,
+                check_causes=sorted(affected - {index}),
                 conflicts=result["conflicts"], warnings=result["warnings"])
 
 
@@ -268,8 +272,8 @@ def feedback(data, update):
     series = data["serial"]
     require(update["author"] == series["author"] and data["title"] == update["title"],
             "作者或作品不符")
-    require(update.get("samples") or update.get("choices") or update.get("edits"), "没有反馈")
-    require(set(update) <= {"title", "author", "samples", "choices", "edits"}, "反馈字段错误")
+    require(update.get("samples") or update.get("choices") or update.get("edits") or update.get("decisions"), "没有反馈")
+    require(set(update) <= {"title", "author", "samples", "choices", "edits", "decisions"}, "反馈字段错误")
     edited = dict(series)
     for key in ("samples", "choices"):
         edited[key] = list(series.get(key, []))
@@ -283,6 +287,8 @@ def feedback(data, update):
         require(words(edit["text"]) and edit["text"] in series["episodes"][n-1]["text"], "采用稿须来自确认版")
         require(words(edit["original"]) and edit["original"] != edit["text"] and words(edit["why"]), "缺少修改对照")
         edited["samples"].append(dict(edit, status="accepted"))
+    if "decisions" in update:
+        edited["decisions"] = story_choices.record(series.get("decisions", []), update["decisions"])
     result = replay(edited)
     data["serial"] = edited
     return result
